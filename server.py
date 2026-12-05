@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""求职投递看板 · 本地 SQLite 版
+
+只用 Python 标准库。启动后在 http://127.0.0.1:8765 提供看板页面，
+所有记录存进同一文件夹里的 job_applications.db（SQLite）。
+服务只监听本机，不联网、不上传。
+
+用法：
+    python3 server.py            # 启动并自动打开浏览器
+    python3 server.py --no-open  # 只启动，不开浏览器
+
+环境变量：
+    JOB_TRACKER_DB    数据库文件路径（默认：本文件夹/job_applications.db）
+    JOB_TRACKER_PORT  端口（默认 8765）
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import sys
+import threading
+import urllib.request
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+HERE = Path(__file__).resolve().parent
+DB_PATH = Path(os.environ.get("JOB_TRACKER_DB", HERE / "job_applications.db")).expanduser().resolve()
+INDEX = HERE / "index.html"
+HOST = "127.0.0.1"
+PORT = int(os.environ.get("JOB_TRACKER_PORT", "8765"))
+
+STATUSES = {
+    "wish": "想投",
+    "applied": "已投递",
+    "review": "Review",          # 对方已查看简历
+    "assess": "测评/笔试",
+    "interview": "面试中",
+    "offer": "Offer",
+    "rejected": "未通过",
+    "closed": "已放弃",
+}
+# (页面里的字段名, 数据库列名)
+FIELDS = [
+    ("company", "company"),
+    ("role", "role"),
+    ("location", "location"),
+    ("channel", "channel"),
+    ("salary", "salary"),
+    ("appliedAt", "applied_at"),
+    ("url", "url"),
+    ("resume", "resume"),
+    ("contact", "contact"),
+    ("nextStep", "next_step"),
+    ("nextDate", "next_date"),
+    ("notes", "notes"),
+    ("status", "status"),
+    ("createdAt", "created_at"),
+    ("updatedAt", "updated_at"),
+]
+DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+MAX_VIEWS = 1000
+ID_RE = re.compile(r"^[A-Za-z0-9_.:\-]{1,100}$")
+MAX_TEXT = 20000
+
+_status_list = ", ".join(f"'{k}'" for k in STATUSES)
+_status_case = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in STATUSES.items())
+STATUS_CHECK = f"CHECK (status IN ({_status_list}))"
+APPLICATIONS_TABLE = f"""
+CREATE TABLE IF NOT EXISTS applications (
+    id          TEXT PRIMARY KEY,
+    company     TEXT NOT NULL,
+    role        TEXT NOT NULL,
+    location    TEXT NOT NULL DEFAULT '',
+    channel     TEXT NOT NULL DEFAULT '',
+    salary      TEXT NOT NULL DEFAULT '',
+    applied_at  TEXT NOT NULL DEFAULT '',   -- YYYY-MM-DD
+    url         TEXT NOT NULL DEFAULT '',
+    resume      TEXT NOT NULL DEFAULT '',
+    contact     TEXT NOT NULL DEFAULT '',
+    next_step   TEXT NOT NULL DEFAULT '',
+    next_date   TEXT NOT NULL DEFAULT '',   -- YYYY-MM-DD
+    notes       TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL {STATUS_CHECK},
+    created_at  TEXT NOT NULL,              -- ISO 8601
+    updated_at  TEXT NOT NULL               -- ISO 8601
+);
+"""
+SCHEMA = APPLICATIONS_TABLE + f"""
+CREATE TABLE IF NOT EXISTS status_history (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id  TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+    status          TEXT NOT NULL,
+    changed_on      TEXT NOT NULL           -- YYYY-MM-DD
+);
+CREATE INDEX IF NOT EXISTS idx_history_app ON status_history(application_id);
+-- 对方每查看一次简历记一行，次数 = 行数
+CREATE TABLE IF NOT EXISTS profile_views (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id  TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+    viewed_on       TEXT NOT NULL           -- YYYY-MM-DD
+);
+CREATE INDEX IF NOT EXISTS idx_views_app ON profile_views(application_id);
+DROP VIEW IF EXISTS v_applications;
+CREATE VIEW v_applications AS
+SELECT
+    company      AS 公司,
+    role         AS 职位,
+    CASE status {_status_case} ELSE status END AS 状态,
+    location     AS 地点,
+    channel      AS 渠道,
+    salary       AS 薪资,
+    applied_at   AS 投递日期,
+    (SELECT count(*) FROM profile_views p WHERE p.application_id = applications.id) AS 被查看次数,
+    next_step    AS 下一步,
+    next_date    AS 下一步日期,
+    resume       AS 简历,
+    contact      AS 联系人,
+    notes        AS 备注,
+    updated_at   AS 更新时间,
+    id
+FROM applications;
+"""
+
+SEED = {
+    "id": "example-0001",
+    "company": "示例科技有限公司（示例，可删除）",
+    "role": "Frontend Developer",
+    "location": "远程",
+    "channel": "LinkedIn",
+    "appliedAt": "2026-01-05",
+    "resume": "英文简历",
+    "nextStep": "跟进 HR",
+    "nextDate": "2026-01-12",
+    "notes": "这是一条示例记录，用来展示看板的样子。打开后点「删除」即可移除。",
+    "status": "review",
+    "history": [{"status": "applied", "at": "2026-01-05"}, {"status": "review", "at": "2026-01-07"}],
+    "views": ["2026-01-07", "2026-01-09"],
+    "createdAt": "2026-01-05T09:00:00.000Z",
+    "updatedAt": "2026-01-09T09:00:00.000Z",
+}
+
+write_lock = threading.Lock()
+
+
+class BadRequest(Exception):
+    pass
+
+
+def connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def migrate_status_check(conn: sqlite3.Connection) -> None:
+    """旧库的 status CHECK 不含新状态时重建 applications 表（SQLite 不能直接改 CHECK）。"""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'applications'").fetchone()
+    if not row or STATUS_CHECK in row["sql"]:
+        return
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.executescript(
+            "BEGIN;"
+            "DROP VIEW IF EXISTS v_applications;"
+            "DROP TABLE IF EXISTS applications_new;"
+            + APPLICATIONS_TABLE.replace("IF NOT EXISTS applications (", "applications_new (") +
+            "INSERT INTO applications_new SELECT * FROM applications;"
+            "DROP TABLE applications;"
+            "ALTER TABLE applications_new RENAME TO applications;"
+            "COMMIT;"
+        )
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
+def init_db() -> None:
+    is_new = not DB_PATH.exists()
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with connect() as conn:
+        migrate_status_check(conn)
+        conn.executescript(SCHEMA)
+        if is_new:
+            upsert(conn, clean(SEED))
+
+
+def clean(raw: object) -> dict:
+    """校验并整理页面传来的一条记录。"""
+    if not isinstance(raw, dict):
+        raise BadRequest("记录格式不对。")
+    rid = str(raw.get("id") or "")
+    if not ID_RE.match(rid):
+        raise BadRequest("记录 id 不合法。")
+    rec = {"id": rid}
+    for key, _ in FIELDS:
+        val = raw.get(key)
+        rec[key] = "" if val is None else str(val)[:MAX_TEXT].strip()
+    if not rec["company"] or not rec["role"]:
+        raise BadRequest("公司和职位必须填写。")
+    if rec["status"] not in STATUSES:
+        raise BadRequest("状态不在可选范围内。")
+    if not rec["createdAt"]:
+        raise BadRequest("缺少创建时间。")
+    rec["updatedAt"] = rec["updatedAt"] or rec["createdAt"]
+    history = []
+    for h in raw.get("history") or []:
+        if isinstance(h, dict) and h.get("status") in STATUSES and h.get("at"):
+            history.append({"status": h["status"], "at": str(h["at"])[:32]})
+    rec["history"] = history
+    views = raw.get("views") or []
+    if not isinstance(views, list) or len(views) > MAX_VIEWS:
+        raise BadRequest("查看记录格式不对。")
+    rec["views"] = [str(v) for v in views if isinstance(v, str) and DAY_RE.match(v)]
+    return rec
+
+
+def upsert(conn: sqlite3.Connection, rec: dict) -> None:
+    cols = ["id"] + [c for _, c in FIELDS]
+    vals = [rec["id"]] + [rec[k] for k, _ in FIELDS]
+    updates = ", ".join(f"{c} = excluded.{c}" for c in cols[1:])
+    conn.execute(
+        f"INSERT INTO applications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))}) "
+        f"ON CONFLICT(id) DO UPDATE SET {updates}",
+        vals,
+    )
+    conn.execute("DELETE FROM status_history WHERE application_id = ?", (rec["id"],))
+    conn.executemany(
+        "INSERT INTO status_history (application_id, status, changed_on) VALUES (?, ?, ?)",
+        [(rec["id"], h["status"], h["at"]) for h in rec["history"]],
+    )
+    conn.execute("DELETE FROM profile_views WHERE application_id = ?", (rec["id"],))
+    conn.executemany(
+        "INSERT INTO profile_views (application_id, viewed_on) VALUES (?, ?)",
+        [(rec["id"], v) for v in rec["views"]],
+    )
+
+
+def row_to_dict(row: sqlite3.Row, history: list[dict], views: list[str]) -> dict:
+    out = {"id": row["id"]}
+    for key, col in FIELDS:
+        out[key] = row[col]
+    out["history"] = history
+    out["views"] = views
+    return out
+
+
+def list_all(conn: sqlite3.Connection) -> list[dict]:
+    hist: dict[str, list] = {}
+    for h in conn.execute("SELECT application_id, status, changed_on FROM status_history ORDER BY id"):
+        hist.setdefault(h["application_id"], []).append({"status": h["status"], "at": h["changed_on"]})
+    views: dict[str, list] = {}
+    for v in conn.execute("SELECT application_id, viewed_on FROM profile_views ORDER BY viewed_on, id"):
+        views.setdefault(v["application_id"], []).append(v["viewed_on"])
+    rows = conn.execute("SELECT * FROM applications ORDER BY updated_at DESC")
+    return [row_to_dict(r, hist.get(r["id"], []), views.get(r["id"], [])) for r in rows]
+
+
+def get_one(conn: sqlite3.Connection, rid: str) -> dict | None:
+    row = conn.execute("SELECT * FROM applications WHERE id = ?", (rid,)).fetchone()
+    if not row:
+        return None
+    hist = [
+        {"status": h["status"], "at": h["changed_on"]}
+        for h in conn.execute(
+            "SELECT status, changed_on FROM status_history WHERE application_id = ? ORDER BY id", (rid,)
+        )
+    ]
+    views = [
+        v["viewed_on"]
+        for v in conn.execute(
+            "SELECT viewed_on FROM profile_views WHERE application_id = ? ORDER BY viewed_on, id", (rid,)
+        )
+    ]
+    return row_to_dict(row, hist, views)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "JobTracker/1.0"
+
+    def log_message(self, fmt, *args):  # 安静一点
+        pass
+
+    # ---- helpers ----
+    def send_json(self, status: int, payload) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def host_ok(self) -> bool:
+        # 只接受本机地址，防止其他网站借 DNS 重绑定访问
+        host = (self.headers.get("Host") or "").lower()
+        port = self.server.server_address[1]
+        return host in {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    def write_ok(self) -> bool:
+        # 自定义请求头让浏览器对跨站请求先做预检，而本服务不响应预检，所以别的网站改不了数据
+        return self.headers.get("X-Job-Tracker") == "1"
+
+    def read_json(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 5 * 1024 * 1024:
+            raise BadRequest("内容太大。")
+        try:
+            return json.loads(self.rfile.read(length) or b"null")
+        except json.JSONDecodeError:
+            raise BadRequest("内容不是合法的 JSON。")
+
+    def app_id(self) -> str | None:
+        path = urlparse(self.path).path
+        prefix = "/api/applications/"
+        if path.startswith(prefix):
+            rid = unquote(path[len(prefix):])
+            return rid if ID_RE.match(rid) else None
+        return None
+
+    def guard(self, write: bool) -> bool:
+        if not self.host_ok():
+            self.send_json(403, {"error": "只接受本机访问。"})
+            return False
+        if write and not self.write_ok():
+            self.send_json(403, {"error": "请求缺少校验头。"})
+            return False
+        return True
+
+    # ---- routes ----
+    def do_GET(self):
+        if not self.guard(False):
+            return
+        path = urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            body = INDEX.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        elif path == "/api/applications":
+            with connect() as conn:
+                self.send_json(200, list_all(conn))
+        elif path == "/api/info":
+            self.send_json(200, {"app": "job-tracker", "dbPath": str(DB_PATH)})
+        else:
+            self.send_json(404, {"error": "找不到这个地址。"})
+
+    def do_PUT(self):
+        if not self.guard(True):
+            return
+        rid = self.app_id()
+        if not rid:
+            return self.send_json(404, {"error": "找不到这个地址。"})
+        try:
+            data = self.read_json()
+            if isinstance(data, dict):
+                data["id"] = rid
+            rec = clean(data)
+            with write_lock, connect() as conn:
+                upsert(conn, rec)
+                saved = get_one(conn, rid)
+            self.send_json(200, saved)
+        except BadRequest as e:
+            self.send_json(400, {"error": str(e)})
+
+    def do_DELETE(self):
+        if not self.guard(True):
+            return
+        rid = self.app_id()
+        if not rid:
+            return self.send_json(404, {"error": "找不到这个地址。"})
+        with write_lock, connect() as conn:
+            conn.execute("DELETE FROM applications WHERE id = ?", (rid,))
+        self.send_json(200, {"ok": True})
+
+    def do_POST(self):
+        if not self.guard(True):
+            return
+        if urlparse(self.path).path != "/api/import":
+            return self.send_json(404, {"error": "找不到这个地址。"})
+        try:
+            data = self.read_json()
+            items = data if isinstance(data, list) else (data or {}).get("applications")
+            if not isinstance(items, list):
+                raise BadRequest("请选择本看板导出的 .json 备份文件。")
+            added = updated = skipped = 0
+            with write_lock, connect() as conn:
+                for raw in items:
+                    try:
+                        rec = clean(raw)
+                    except BadRequest:
+                        skipped += 1
+                        continue
+                    cur = conn.execute("SELECT updated_at FROM applications WHERE id = ?", (rec["id"],)).fetchone()
+                    if cur is None:
+                        upsert(conn, rec)
+                        added += 1
+                    elif rec["updatedAt"] >= cur["updated_at"]:
+                        upsert(conn, rec)
+                        updated += 1
+                    else:
+                        skipped += 1
+            self.send_json(200, {"added": added, "updated": updated, "skipped": skipped})
+        except BadRequest as e:
+            self.send_json(400, {"error": str(e)})
+
+
+def already_running(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://{HOST}:{port}/api/info", timeout=0.6) as r:
+            return json.load(r).get("dbPath") == str(DB_PATH)
+    except Exception:
+        return False
+
+
+def main() -> None:
+    open_browser = "--no-open" not in sys.argv
+    if already_running(PORT):
+        url = f"http://{HOST}:{PORT}/"
+        print(f"看板已经在运行：{url}")
+        if open_browser:
+            webbrowser.open(url)
+        return
+
+    init_db()
+    server = None
+    for port in range(PORT, PORT + 10):
+        try:
+            server = ThreadingHTTPServer((HOST, port), Handler)
+            break
+        except OSError:
+            continue
+    if server is None:
+        sys.exit(f"端口 {PORT}–{PORT + 9} 都被占用了，用 JOB_TRACKER_PORT=其他端口 再试。")
+
+    url = f"http://{HOST}:{server.server_address[1]}/"
+    print("求职投递看板已启动")
+    print(f"  页面：{url}")
+    print(f"  数据库：{DB_PATH}")
+    print("  关闭这个窗口（或按 Ctrl+C）就会停止。")
+    if open_browser:
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止。")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

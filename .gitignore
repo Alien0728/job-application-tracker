@@ -1,0 +1,14 @@
+# 数据库（个人投递记录）不进仓库
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+# 导出的备份 / CSV
+求职投递备份-*.json
+求职投递-*.csv
+
+__pycache__/
+*.pyc
+.DS_Store
