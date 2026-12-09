@@ -52,7 +52,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest,  python: "3.9" }    # 最低支持版本（macOS 命令行工具自带的就是 3.9）
+          # 最低支持版本（macOS 命令行工具自带的就是 3.9）。ubuntu-latest(26.04) 已没有 3.9，固定用 24.04
+          - { os: ubuntu-24.04,   python: "3.9" }
           - { os: ubuntu-latest,  python: "3.13" }
           - { os: macos-latest,   python: "3.13" }
           - { os: windows-latest, python: "3.13" }
