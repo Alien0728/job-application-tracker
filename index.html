@@ -160,6 +160,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .next .when { font-family: var(--f-mono); color: var(--accent); white-space: nowrap; }
 .next.overdue .when { color: var(--danger); }
 .flag { font-size: 11.5px; color: var(--warn); font-weight: 600; }
+.mode-tag { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
 .views-tag { color: var(--st-review); background: color-mix(in srgb, var(--st-review) 12%, transparent); font-weight: 600; }
 .view-add { border: 1px dashed var(--line); background: transparent; border-radius: 5px; padding: 0 7px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .view-add:hover { border-color: var(--st-review); color: var(--st-review); }
@@ -177,7 +178,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 table { width: 100%; border-collapse: collapse; min-width: 820px; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 12px; color: var(--muted); font-weight: 500; letter-spacing: .04em; background: var(--surface-2); position: sticky; top: 0; }
+th { font-size: 12px; color: var(--muted); font-weight: 500; letter-spacing: .04em; background: var(--surface-2); position: sticky; top: 0; padding: 0; white-space: nowrap; }
+.th-sort { all: unset; box-sizing: border-box; width: 100%; padding: 10px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.th-sort:hover { color: var(--fg); }
+.th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.th-sort .arrow { font-size: 10px; opacity: 0; width: 10px; }
+.th-sort:hover .arrow { opacity: .45; }
+th[aria-sort] .th-sort { color: var(--fg); font-weight: 600; }
+th[aria-sort] .th-sort .arrow { opacity: 1; color: var(--accent); }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 tbody tr:last-child td { border-bottom: 0; }
@@ -248,6 +256,11 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
 .view-list li { display: inline-flex; align-items: center; gap: 2px; background: var(--surface-2); border-radius: 6px; padding: 1px 2px 1px 8px; font-family: var(--f-mono); font-size: 12px; }
 .view-list button { border: 0; background: transparent; cursor: pointer; color: var(--muted); padding: 0 5px; font-size: 14px; line-height: 1.2; border-radius: 4px; }
 .view-list button:hover { color: var(--danger); }
+.mode-pick { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); width: fit-content; }
+.mode-pick button { border: 0; background: transparent; padding: 7px 14px; cursor: pointer; font-size: 13px; }
+.mode-pick button + button { border-left: 1px solid var(--line); }
+.mode-pick button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.mode-pick button:disabled { cursor: not-allowed; }
 .dlg-foot { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .dlg-foot .spacer { flex: 1; }
 .err { color: var(--danger); font-size: 13px; }
@@ -290,6 +303,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       <input id="q" type="search" placeholder="搜索公司、职位、备注…" aria-label="搜索">
     </div>
     <select id="locFilter" aria-label="按地点筛选"><option value="">全部地点</option></select>
+    <select id="modeFilter" aria-label="按工作方式筛选"><option value="">全部方式</option></select>
     <button class="btn" type="button" id="clearFilter" hidden>清除筛选</button>
     <div class="seg" role="group" aria-label="视图">
       <button type="button" id="viewBoard" aria-pressed="true">看板</button>
@@ -351,7 +365,10 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
         <div class="grid2">
           <div class="field"><label for="f-company">公司 <span class="req">*</span></label><input id="f-company" required autocomplete="off"></div>
           <div class="field"><label for="f-role">职位 <span class="req">*</span></label><input id="f-role" required autocomplete="off"></div>
-          <div class="field"><label for="f-location">地点</label><input id="f-location" list="dl-location" autocomplete="off" placeholder="新加坡 / 新山 / 远程"></div>
+          <div class="field"><label for="f-location">地点</label><input id="f-location" list="dl-location" autocomplete="off" placeholder="新加坡 / 新山 / 吉隆坡"></div>
+          <div class="field"><span class="label" id="modeLabel" style="font-size:12.5px;font-weight:500">工作方式</span>
+            <div class="mode-pick" id="modePick" role="group" aria-labelledby="modeLabel"></div>
+          </div>
           <div class="field"><label for="f-channel">渠道</label><input id="f-channel" list="dl-channel" autocomplete="off" placeholder="JobStreet / LinkedIn / 猎头"></div>
           <div class="field"><label for="f-salary">薪资范围</label><input id="f-salary" autocomplete="off" placeholder="例：SGD 5,000–6,500 / 月"></div>
           <div class="field"><label for="f-appliedAt">投递日期</label><input id="f-appliedAt" type="date"><span class="hint">选「已投递 / Review」时自动填今天，选其他状态会清空</span></div>
@@ -416,6 +433,14 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     { k: 'closed', n: '已放弃' },
   ];
   const STAGE_NAME = Object.fromEntries(STAGES.map(s => [s.k, s.n]));
+  const MODES = [
+    { k: 'onsite', n: 'On-site' },
+    { k: 'hybrid', n: 'Hybrid' },
+    { k: 'remote', n: 'Remote' },
+  ];
+  const DEFAULT_MODE = 'onsite';
+  const MODE_NAME = Object.fromEntries(MODES.map(m => [m.k, m.n]));
+  const modeOf = a => MODE_NAME[a && a.workMode] ? a.workMode : DEFAULT_MODE;
   const COLUMNS = [
     { n: '想投', ks: ['wish'], drop: 'wish', st: 'wish' },
     { n: '已投递', ks: ['applied'], drop: 'applied', st: 'applied' },
@@ -434,7 +459,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   let loaded = false;
   let canWrite = true;
   const BACKUP_KEY = 'job-tracker.lastBackup';
-  const filter = { stage: null, q: '', loc: '' };
+  const filter = { stage: null, q: '', loc: '', mode: '' };
   let view = 'board';
   try { view = localStorage.getItem('jt-view') || (window.innerWidth < 720 ? 'list' : 'board'); } catch { view = window.innerWidth < 720 ? 'list' : 'board'; }
 
@@ -489,14 +514,15 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     for (const [name, re] of REGIONS) if (re.test(loc)) return name;
     return loc.split(/[,，]/).pop().trim();
   }
-  const hasFilter = () => !!(filter.stage || filter.loc || filter.q.trim());
+  const hasFilter = () => !!(filter.stage || filter.loc || filter.mode || filter.q.trim());
   function filtered(ignoreStage = false) {
     const q = filter.q.trim().toLowerCase();
     return apps.filter(a => {
       if (!ignoreStage && filter.stage && a.status !== filter.stage) return false;
       if (filter.loc && regionOf(a.location) !== filter.loc) return false;
+      if (filter.mode && modeOf(a) !== filter.mode) return false;
       if (q) {
-        const hay = [a.company, a.role, a.location, a.channel, a.notes, a.contact, a.nextStep, a.salary].join(' ').toLowerCase();
+        const hay = [a.company, a.role, a.location, MODE_NAME[modeOf(a)], a.channel, a.notes, a.contact, a.nextStep, a.salary].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -506,7 +532,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
 
   // ---------- render ----------
   function render() {
-    renderSummary(); renderLocFilter(); renderFunnel(); renderUpcoming(); renderContent();
+    renderSummary(); renderLocFilter(); renderModeFilter(); renderFunnel(); renderUpcoming(); renderContent();
     $('addBtn').hidden = !canWrite;
     $('exportBtn').disabled = !apps.length;
     $('backupBtn').disabled = !apps.length;
@@ -560,6 +586,14 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     sel.value = filter.loc;
   }
 
+  function renderModeFilter() {
+    const n = {};
+    apps.forEach(a => { const m = modeOf(a); n[m] = (n[m] || 0) + 1; });
+    const sel = $('modeFilter');
+    sel.replaceChildren(h('option', { value: '', text: '全部方式' }), ...MODES.map(m => h('option', { value: m.k, text: `${m.n}（${n[m.k] || 0}）` })));
+    sel.value = filter.mode;
+  }
+
   function renderUpcoming() {
     const list = apps.filter(a => isOpen(a) && isDay(a.nextDate))
       .sort((x, y) => x.nextDate.localeCompare(y.nextDate)).slice(0, 8);
@@ -585,6 +619,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       a.role ? h('div', { class: 'role', text: a.role }) : null,
       h('div', { class: 'meta' },
         a.status === 'rejected' || a.status === 'closed' ? h('span', { class: 'pill', 'data-st': a.status, text: STAGE_NAME[a.status] }) : null,
+        modeOf(a) !== DEFAULT_MODE ? h('span', { class: 'tag mode-tag', text: MODE_NAME[modeOf(a)] }) : null,
         a.location ? h('span', { class: 'tag', text: a.location }) : null,
         a.channel ? h('span', { class: 'tag', text: a.channel }) : null,
         isDay(a.appliedAt) && a.status !== 'wish' ? h('span', { class: 'tag mono', text: since === 0 ? '今天投递' : `投递 ${since} 天` }) : null,
@@ -617,7 +652,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     }
     const list = filtered();
     if (!list.length) {
-      box.replaceChildren(h('div', { class: 'state' }, h('h3', { text: '没有符合条件的投递' }), h('p', { text: '换个关键词或地点，或者清除筛选看全部。' }),
+      box.replaceChildren(h('div', { class: 'state' }, h('h3', { text: '没有符合条件的投递' }), h('p', { text: '换个关键词、地点或工作方式，或者清除筛选看全部。' }),
         h('button', { class: 'btn', type: 'button', text: '清除筛选', onclick: clearFilter })));
       return;
     }
@@ -648,21 +683,60 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     return el;
   }
 
+  // 列表视图：点表头排序。第一次升序、第二次降序、第三次恢复默认（最近更新在前）。空值总排在最后。
+  const STAGE_ORDER = Object.fromEntries(STAGES.map((s, i) => [s.k, i]));
+  const MODE_ORDER = Object.fromEntries(MODES.map((m, i) => [m.k, i]));
+  const txt = v => String(v || '').trim() || null;
+  const TABLE_COLS = [
+    { k: 'company', t: '公司 / 职位', v: a => txt(`${a.company || ''} ${a.role || ''}`),
+      td: a => h('td', null, h('div', { class: 'co', text: a.company || '未填公司' }), h('div', { class: 'role', text: a.role || '' })) },
+    { k: 'status', t: '状态', v: a => STAGE_ORDER[a.status] ?? null,
+      td: a => h('td', null, h('span', { class: 'pill', 'data-st': a.status, text: STAGE_NAME[a.status] || a.status })) },
+    { k: 'workMode', t: '方式', v: a => MODE_ORDER[modeOf(a)],
+      td: a => h('td', { text: MODE_NAME[modeOf(a)] }) },
+    { k: 'location', t: '地点', v: a => txt(a.location), td: a => h('td', { text: a.location || '—' }) },
+    { k: 'channel', t: '渠道', v: a => txt(a.channel), td: a => h('td', { text: a.channel || '—' }) },
+    { k: 'appliedAt', t: '投递日期', v: a => isDay(a.appliedAt) ? a.appliedAt : null,
+      td: a => h('td', { class: 'mono', text: isDay(a.appliedAt) ? a.appliedAt : '—' }) },
+    { k: 'views', t: '被查看', v: a => viewsOf(a).length,
+      td: a => h('td', { class: 'mono', text: viewsOf(a).length ? `${viewsOf(a).length} 次` : '—' }) },
+    { k: 'nextDate', t: '下一步', v: a => isDay(a.nextDate) ? a.nextDate : txt(a.nextStep) ? '9999' : null,
+      td: a => h('td', null, a.nextStep || isDay(a.nextDate) ? [isDay(a.nextDate) ? h('span', { class: 'mono', text: fmtMD(a.nextDate) + ' ' }) : null, a.nextStep || ''] : '—') },
+    { k: 'lastChange', t: '状态更新', v: a => lastChange(a) ? daysSince(lastChange(a)) : null,
+      td: a => h('td', { class: 'mono', text: lastChange(a) ? `${daysSince(lastChange(a))} 天前` : '—' }) },
+  ];
+  let sort = null;   // { k, dir: 1 | -1 }
+  try { const v = JSON.parse(localStorage.getItem('jt-sort') || 'null'); if (v && TABLE_COLS.some(c => c.k === v.k) && (v.dir === 1 || v.dir === -1)) sort = v; } catch {}
+  function setSort(k) {
+    sort = !sort || sort.k !== k ? { k, dir: 1 } : sort.dir === 1 ? { k, dir: -1 } : null;
+    try { sort ? localStorage.setItem('jt-sort', JSON.stringify(sort)) : localStorage.removeItem('jt-sort'); } catch {}
+    renderContent();
+    const th = document.querySelector(`th[data-k="${k}"] .th-sort`); if (th) th.focus();
+  }
+  const collator = new Intl.Collator(['zh-CN', 'en'], { numeric: true, sensitivity: 'base' });
+  const HAN = /^\s*\p{Script=Han}/u;
+  function sortRows(list) {
+    const col = sort && TABLE_COLS.find(c => c.k === sort.k);
+    if (!col) return [...list].sort(byUpdated);
+    return list.map(a => ({ a, v: col.v(a) })).sort((x, y) => {
+      if (x.v == null || y.v == null) return x.v == null && y.v == null ? byUpdated(x.a, y.a) : x.v == null ? 1 : -1;
+      const c = typeof x.v === 'number' && typeof y.v === 'number' ? x.v - y.v
+        : (HAN.test(x.v) - HAN.test(y.v)) || collator.compare(String(x.v), String(y.v));   // 英文名在前，中文按拼音排在后
+      return c * sort.dir || byUpdated(x.a, y.a);
+    }).map(x => x.a);
+  }
+
   function tableFor(list) {
-    const rows = [...list].sort(byUpdated).map(a => {
-      const tr = h('tr', { tabindex: '0', onclick: () => openForm(a), onkeydown: e => { if (e.key === 'Enter') openForm(a); } },
-        h('td', null, h('div', { class: 'co', text: a.company || '未填公司' }), h('div', { class: 'role', text: a.role || '' })),
-        h('td', null, h('span', { class: 'pill', 'data-st': a.status, text: STAGE_NAME[a.status] || a.status })),
-        h('td', { text: a.location || '—' }),
-        h('td', { text: a.channel || '—' }),
-        h('td', { class: 'mono', text: isDay(a.appliedAt) ? a.appliedAt : '—' }),
-        h('td', { class: 'mono', text: viewsOf(a).length ? `${viewsOf(a).length} 次` : '—' }),
-        h('td', null, a.nextStep || isDay(a.nextDate) ? [isDay(a.nextDate) ? h('span', { class: 'mono', text: fmtMD(a.nextDate) + ' ' }) : null, a.nextStep || ''] : '—'),
-        h('td', { class: 'mono', text: lastChange(a) ? `${daysSince(lastChange(a))} 天前` : '—' }));
-      return tr;
+    const rows = sortRows(list).map(a => h('tr', { tabindex: '0', onclick: () => openForm(a), onkeydown: e => { if (e.key === 'Enter') openForm(a); } },
+      ...TABLE_COLS.map(c => c.td(a))));
+    const head = TABLE_COLS.map(c => {
+      const on = sort && sort.k === c.k;
+      return h('th', { 'data-k': c.k, 'aria-sort': on ? (sort.dir === 1 ? 'ascending' : 'descending') : null },
+        h('button', { class: 'th-sort', type: 'button', title: on ? (sort.dir === 1 ? '再点一次降序' : '再点一次恢复默认排序') : '点击排序', onclick: () => setSort(c.k) },
+          c.t, h('span', { class: 'arrow', 'aria-hidden': 'true', text: on && sort.dir === -1 ? '▼' : '▲' })));
     });
     return h('div', { class: 'table-scroll' }, h('table', null,
-      h('thead', null, h('tr', null, ...['公司 / 职位', '状态', '地点', '渠道', '投递日期', '被查看', '下一步', '状态更新'].map(t => h('th', { text: t })))),
+      h('thead', null, h('tr', null, ...head)),
       h('tbody', null, ...rows)));
   }
 
@@ -723,6 +797,18 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   let formStatus = 'applied';
   let keptApplied = '';   // 切到其他状态清空前的投递日期，切回「已投递」时还原
   let formViews = [];
+  let formMode = DEFAULT_MODE;
+  let modeTouched = false;   // 手动选过方式后，就不再根据地点自动猜
+  function renderModePick() {
+    $('modePick').replaceChildren(...MODES.map(m => h('button', { type: 'button', 'aria-pressed': String(formMode === m.k), disabled: !canWrite,
+      onclick: () => { formMode = m.k; modeTouched = true; renderModePick(); } }, m.n)));
+  }
+  $('f-location').addEventListener('input', e => {
+    if (modeTouched) return;
+    const v = e.target.value;
+    const guess = /remote|远程|\bwfh\b/i.test(v) ? 'remote' : /hybrid|混合/i.test(v) ? 'hybrid' : null;
+    if (guess && guess !== formMode) { formMode = guess; renderModePick(); }
+  });
   let autoView = false;   // 选 Review 时自动补的那一次查看，切走就撤回
   function pickStatus(k) {
     const d = $('f-appliedAt');
@@ -758,6 +844,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     if (!a) $('f-appliedAt').value = today();
     keptApplied = $('f-appliedAt').value;
     formViews = sortDays(viewsOf(src)); autoView = false;
+    formMode = modeOf(src); modeTouched = !!a; renderModePick();
     $('f-viewDate').value = today();
     renderStatusPick(); renderViews();
     syncUrlOpen();
@@ -787,7 +874,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const now = new Date().toISOString();
     const history = [...((prev && prev.history) || [])];
     if (!prev || prev.status !== formStatus) history.push({ status: formStatus, at: today() });
-    const body = { ...v, status: formStatus, history, views: formViews, createdAt: (prev && prev.createdAt) || now, updatedAt: now };
+    const body = { ...v, status: formStatus, workMode: formMode, history, views: formViews, createdAt: (prev && prev.createdAt) || now, updatedAt: now };
     const id = editing || newId();
     $('saveBtn').disabled = true;
     try { await write(id, body, 'set'); closeForm(); toast(prev ? '已保存' : `已添加：${v.company}`); }
@@ -821,7 +908,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   let qTimer;
   $('q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { filter.q = e.target.value; renderFunnel(); renderContent(); }, 120); });
   $('locFilter').addEventListener('change', e => { filter.loc = e.target.value; renderFunnel(); renderContent(); });
-  function clearFilter() { filter.stage = null; filter.loc = ''; filter.q = ''; $('q').value = ''; render(); }
+  $('modeFilter').addEventListener('change', e => { filter.mode = e.target.value; renderFunnel(); renderContent(); });
+  function clearFilter() { filter.stage = null; filter.loc = ''; filter.mode = ''; filter.q = ''; $('q').value = ''; render(); }
   $('clearFilter').addEventListener('click', clearFilter);
   function setView(v) { view = v; try { localStorage.setItem('jt-view', v); } catch {} renderContent(); }
   $('viewBoard').addEventListener('click', () => setView('board'));
@@ -834,9 +922,9 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   $('exportBtn').addEventListener('click', () => {
-    const cols = [['company', '公司'], ['role', '职位'], ['status', '状态'], ['location', '地点'], ['channel', '渠道'], ['salary', '薪资'], ['appliedAt', '投递日期'], ['views', '被查看次数'], ['resume', '简历'], ['contact', '联系人'], ['nextStep', '下一步'], ['nextDate', '下一步日期'], ['url', '链接'], ['notes', '备注']];
+    const cols = [['company', '公司'], ['role', '职位'], ['status', '状态'], ['location', '地点'], ['workMode', '工作方式'], ['channel', '渠道'], ['salary', '薪资'], ['appliedAt', '投递日期'], ['views', '被查看次数'], ['resume', '简历'], ['contact', '联系人'], ['nextStep', '下一步'], ['nextDate', '下一步日期'], ['url', '链接'], ['notes', '备注']];
     const esc = s => { s = String(s ?? ''); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const lines = [cols.map(c => c[1]).join(',')].concat([...apps].sort(byUpdated).map(a => cols.map(([k]) => esc(k === 'status' ? STAGE_NAME[a.status] : k === 'views' ? viewsOf(a).length : a[k])).join(',')));
+    const lines = [cols.map(c => c[1]).join(',')].concat([...apps].sort(byUpdated).map(a => cols.map(([k]) => esc(k === 'status' ? STAGE_NAME[a.status] : k === 'workMode' ? MODE_NAME[modeOf(a)] : k === 'views' ? viewsOf(a).length : a[k])).join(',')));
     saveFile(`求职投递-${today()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   });
   $('backupBtn').addEventListener('click', () => {

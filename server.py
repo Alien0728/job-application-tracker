@@ -43,6 +43,12 @@ STATUSES = {
     "rejected": "未通过",
     "closed": "已放弃",
 }
+WORK_MODES = {
+    "onsite": "On-site",
+    "hybrid": "Hybrid",
+    "remote": "Remote",
+}
+DEFAULT_WORK_MODE = "onsite"
 # (页面里的字段名, 数据库列名)
 FIELDS = [
     ("company", "company"),
@@ -60,6 +66,7 @@ FIELDS = [
     ("status", "status"),
     ("createdAt", "created_at"),
     ("updatedAt", "updated_at"),
+    ("workMode", "work_mode"),
 ]
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_VIEWS = 1000
@@ -68,6 +75,9 @@ MAX_TEXT = 20000
 
 _status_list = ", ".join(f"'{k}'" for k in STATUSES)
 _status_case = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in STATUSES.items())
+_mode_list = ", ".join(f"'{k}'" for k in WORK_MODES)
+_mode_case = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in WORK_MODES.items())
+WORK_MODE_COLUMN = f"work_mode TEXT NOT NULL DEFAULT '{DEFAULT_WORK_MODE}' CHECK (work_mode IN ({_mode_list}))"
 STATUS_CHECK = f"CHECK (status IN ({_status_list}))"
 APPLICATIONS_TABLE = f"""
 CREATE TABLE IF NOT EXISTS applications (
@@ -86,7 +96,8 @@ CREATE TABLE IF NOT EXISTS applications (
     notes       TEXT NOT NULL DEFAULT '',
     status      TEXT NOT NULL {STATUS_CHECK},
     created_at  TEXT NOT NULL,              -- ISO 8601
-    updated_at  TEXT NOT NULL               -- ISO 8601
+    updated_at  TEXT NOT NULL,              -- ISO 8601
+    {WORK_MODE_COLUMN}   -- 上班方式；放最后，和旧库 ADD COLUMN 后的列顺序一致
 );
 """
 SCHEMA = APPLICATIONS_TABLE + f"""
@@ -110,6 +121,7 @@ SELECT
     company      AS 公司,
     role         AS 职位,
     CASE status {_status_case} ELSE status END AS 状态,
+    CASE work_mode {_mode_case} ELSE work_mode END AS 工作方式,
     location     AS 地点,
     channel      AS 渠道,
     salary       AS 薪资,
@@ -129,7 +141,8 @@ SEED = {
     "id": "example-0001",
     "company": "示例科技有限公司（示例，可删除）",
     "role": "Frontend Developer",
-    "location": "远程",
+    "location": "Kuala Lumpur",
+    "workMode": "remote",
     "channel": "LinkedIn",
     "appliedAt": "2026-01-05",
     "resume": "英文简历",
@@ -155,6 +168,23 @@ def connect() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def migrate_work_mode(conn: sqlite3.Connection) -> None:
+    """旧库没有 work_mode 列时补上，并按地点里写的 Remote / Hybrid 猜一次。"""
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(applications)")]
+    if not cols or "work_mode" in cols:
+        return
+    with conn:
+        conn.execute(f"ALTER TABLE applications ADD COLUMN {WORK_MODE_COLUMN}")
+        conn.execute(
+            "UPDATE applications SET work_mode = 'remote' "
+            "WHERE lower(location) LIKE '%remote%' OR location LIKE '%远程%' OR lower(location) LIKE '%wfh%'"
+        )
+        conn.execute(
+            "UPDATE applications SET work_mode = 'hybrid' "
+            "WHERE work_mode = 'onsite' AND (lower(location) LIKE '%hybrid%' OR location LIKE '%混合%')"
+        )
 
 
 def migrate_status_check(conn: sqlite3.Connection) -> None:
@@ -186,6 +216,7 @@ def init_db() -> None:
     is_new = not DB_PATH.exists()
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with connect() as conn:
+        migrate_work_mode(conn)
         migrate_status_check(conn)
         conn.executescript(SCHEMA)
         if is_new:
@@ -207,6 +238,9 @@ def clean(raw: object) -> dict:
         raise BadRequest("公司和职位必须填写。")
     if rec["status"] not in STATUSES:
         raise BadRequest("状态不在可选范围内。")
+    rec["workMode"] = rec["workMode"] or DEFAULT_WORK_MODE   # 旧备份没有这个字段
+    if rec["workMode"] not in WORK_MODES:
+        raise BadRequest("工作方式只能是 On-site / Hybrid / Remote。")
     if not rec["createdAt"]:
         raise BadRequest("缺少创建时间。")
     rec["updatedAt"] = rec["updatedAt"] or rec["createdAt"]

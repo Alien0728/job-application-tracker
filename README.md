@@ -12,7 +12,9 @@ The interface is in Chinese. A detailed Chinese guide is in [使用说明.md](�
 - **Summary:** applications sent, in progress, profiles viewed (and total views), reply rate, interviews, offers.
 - **接下来 (Up next):** upcoming interviews, tests and follow-ups, sorted by date, with overdue items highlighted.
 - **Stale flag:** applied / Review cards with no change for 14 days are marked so you remember to follow up.
-- Search, filter by stage or city, light and dark themes.
+- **Work mode:** each application is On-site (default), Hybrid or Remote. Filter by it, and Hybrid / Remote show as a tag on the card.
+- **Sortable list view:** click a column header to sort ascending, again for descending, a third time to go back to most-recently-updated first. Empty values always sort last, and the choice is remembered.
+- Search, filter by stage, city or work mode, light and dark themes.
 - **Export / backup:** CSV export (opens in Excel), JSON backup and import (merges by last-updated time).
 
 ## Quick start
@@ -50,7 +52,7 @@ JOB_TRACKER_DB=~/Dropbox/jobs.db JOB_TRACKER_PORT=9000 python3 server.py --no-op
 
 ```sql
 -- sqlite3 job_applications.db
-SELECT 公司, 职位, 状态, 被查看次数, 下一步日期 FROM v_applications;
+SELECT 公司, 职位, 状态, 工作方式, 被查看次数, 下一步日期 FROM v_applications;
 SELECT status, count(*) FROM applications GROUP BY status;
 ```
 
@@ -59,7 +61,7 @@ SELECT status, count(*) FROM applications GROUP BY status;
 | `applications` | One row per application |
 | `status_history` | One row per status change |
 | `profile_views` | One row per profile view (`viewed_on` date) |
-| `v_applications` | Readable view with Chinese column names and a view count |
+| `v_applications` | Readable view with Chinese column names, work mode and view count |
 
 ## Project layout
 
@@ -83,4 +85,4 @@ index.html              The whole front end: one file, plain JavaScript, no buil
 
 Write requests must send the header `X-Job-Tracker: 1`.
 
-When the server starts with an older database, it migrates the schema automatically (for example, adding the Review status).
+When the server starts with an older database, it migrates the schema automatically (for example, adding the Review status or the `work_mode` column).
