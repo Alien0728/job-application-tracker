@@ -12,12 +12,12 @@ The interface is in Chinese. A detailed Chinese guide is in [使用说明.md](�
 - **Stages:** 想投 (want to apply) → 已投递 (applied) → **Review** (employer viewed your profile) → 测评/笔试 (assessment) → 面试中 (interviewing) → Offer, plus 未通过 (rejected) and 已放弃 (withdrawn).
 - **Profile-view counter.** When JobStreet / LinkedIn tells you an employer viewed your profile, click **+1 查看** on the card. Each view is stored with its date. The first view moves an "applied" card to Review automatically.
 - **Summary:** applications sent, in progress, profiles viewed (and total views), reply rate, interviews, offers.
-- **接下来 (Up next):** upcoming interviews, tests and follow-ups, sorted by date, with overdue items highlighted.
+- **接下来 (Up next):** a button in the header opens a side panel listing upcoming interviews, tests and follow-ups by date. The button shows how many there are and turns red when something is due today or overdue.
 - **Stale flag:** applied / Review cards with no change for 14 days are marked so you remember to follow up.
 - **Work mode:** each application is On-site (default), Hybrid or Remote. Filter by it, and Hybrid / Remote show as a tag on the card.
 - **Sortable list view:** click a column header to sort ascending, again for descending, a third time to go back to most-recently-updated first. Empty values always sort last, and the choice is remembered.
 - Search, filter by stage, city or work mode, light and dark themes.
-- **Export / backup:** CSV export (opens in Excel), JSON backup and import (merges by last-updated time).
+- **Export / backup:** under 数据与备份 in the header: CSV export (opens in Excel), JSON backup and import (merges by last-updated time; re-importing an unchanged backup changes nothing). A dot on the button reminds you when you haven't backed up for 14 days.
 
 ## Quick start
 
@@ -48,7 +48,7 @@ JOB_TRACKER_DB=~/Dropbox/jobs.db JOB_TRACKER_PORT=9000 python3 server.py --no-op
 ## Your data
 
 - All records live in a single SQLite file, `job_applications.db`. It is listed in `.gitignore` and never committed.
-- **Back up** by copying that file (with the server stopped), or click 导出备份 in the board for a JSON file.
+- **Back up** by copying that file (with the server stopped), or open 数据与备份 → 导出备份 in the board for a JSON file.
 - **Move to another computer** by copying the whole folder, database included.
 - The server listens on `127.0.0.1` only and accepts requests only with a local `Host` header and a custom request header, so other websites can't read or change your data. The page loads its fonts from Google Fonts; nothing else leaves your machine.
 

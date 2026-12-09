@@ -575,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
         items = data if isinstance(data, list) else data.get("applications") if isinstance(data, dict) else None
         if not isinstance(items, list):
             raise BadRequest("请选择本看板导出的 .json 备份文件。")
-        added = updated = skipped = 0
+        added = updated = unchanged = skipped = 0
         with write_lock, db() as conn:
             for raw in items:
                 try:
@@ -587,12 +587,14 @@ class Handler(BaseHTTPRequestHandler):
                 if cur is None:
                     upsert(conn, rec)
                     added += 1
-                elif rec["updatedAt"] >= cur["updated_at"]:
+                elif rec["updatedAt"] > cur["updated_at"]:
                     upsert(conn, rec)
                     updated += 1
+                elif rec["updatedAt"] == cur["updated_at"]:
+                    unchanged += 1   # 同一个版本（比如刚导出的备份再导回来），不用重写
                 else:
                     skipped += 1
-        self.send_json(200, {"added": added, "updated": updated, "skipped": skipped})
+        self.send_json(200, {"added": added, "updated": updated, "unchanged": unchanged, "skipped": skipped})
 
 
 def already_running(port: int) -> bool:

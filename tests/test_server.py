@@ -345,11 +345,17 @@ class ApiTest(unittest.TestCase):
         ]}
         status, res = call(self.port, "POST", "/api/import", backup)
         self.assertEqual(status, 200)
-        self.assertEqual(res, {"added": 1, "updated": 1, "skipped": 2})
+        self.assertEqual(res, {"added": 1, "updated": 1, "unchanged": 0, "skipped": 2})
         _, apps = call(self.port, "GET", "/api/applications")
         notes = {a["id"]: a["notes"] for a in apps}
         self.assertEqual(notes["t-1"], "current")
         self.assertIn("t-2", notes)
+
+    def test_reimporting_a_fresh_backup_changes_nothing(self):
+        _, apps = call(self.port, "GET", "/api/applications")
+        status, res = call(self.port, "POST", "/api/import", {"applications": apps})
+        self.assertEqual(status, 200)
+        self.assertEqual(res, {"added": 0, "updated": 0, "unchanged": len(apps), "skipped": 0})
 
     def test_import_rejects_non_backup(self):
         for body in ({"foo": 1}, "text", 5):

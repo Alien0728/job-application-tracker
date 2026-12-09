@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: 顶部摘要（数字 + 阶段漏斗）→ 工具栏 → 看板 / 列表；宽屏时右侧并排「接下来」日程 */
+/* Layout: 顶部摘要（数字 + 阶段漏斗）→ 工具栏 → 看板 / 列表；「接下来」和「数据与备份」放在右上角按钮打开的侧边弹层里 */
 :root {
   --bg: #eef2f1;
   --surface: #ffffff;
@@ -65,6 +65,7 @@ body {
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   display: grid; gap: 20px;
+  grid-template-columns: minmax(0, 1fr);   /* 宽表格 / 看板只在自己的容器里横向滚动，不撑宽整页 */
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -124,14 +125,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .seg button { border: 0; background: transparent; padding: 8px 12px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--surface-2); font-weight: 600; }
 
-/* Main grid */
-.main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
-@media (max-width: 1080px) { .main { grid-template-columns: minmax(0, 1fr); } .aside { order: -1; } }
+/* Header buttons: 待办数量、备份提醒 */
+.btn .count { font-family: var(--f-mono); font-size: 12px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); text-align: center; line-height: 20px; }
+.btn.urgent .count { background: var(--danger); color: var(--surface); font-weight: 600; }
+.btn.nudge::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: -2px; }
 
 /* Board */
 .board-scroll { overflow-x: auto; padding-bottom: 6px; }
-.board { display: grid; grid-template-columns: repeat(7, minmax(200px, 1fr)); gap: 12px; min-width: 1472px; }
-@media (min-width: 1500px) { .board { min-width: 0; } }
+.board { display: grid; grid-template-columns: repeat(7, minmax(180px, 1fr)); gap: 12px; min-width: 1332px; }
+@media (min-width: 1380px) { .board { min-width: 0; } }
 .col { --c: var(--st-wish); background: var(--surface-2); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 180px; border: 2px solid transparent; transition: border-color .15s; }
 .col.drop { border-color: var(--c); }
 .col-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px 6px; border-bottom: 2px solid var(--c); }
@@ -186,16 +188,35 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; letter-spacing: .04
 .th-sort:hover .arrow { opacity: .45; }
 th[aria-sort] .th-sort { color: var(--fg); font-weight: 600; }
 th[aria-sort] .th-sort .arrow { opacity: 1; color: var(--accent); }
+/* 宽屏时表格不需要横向滚动，去掉滚动容器，表头才能在页面滚动时吸顶 */
+@media (min-width: 900px) {
+  .table-scroll { overflow: visible; }
+  thead th:first-child { border-top-left-radius: 11px; }
+  thead th:last-child { border-top-right-radius: 11px; }
+}
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 tbody tr:last-child td { border-bottom: 0; }
+td.mono { white-space: nowrap; }
 td .co { font-weight: 700; }
 td .role { color: var(--muted); font-size: 13px; }
 
-/* Aside */
-.aside { display: grid; gap: 12px; }
+/* Drawer：右侧滑出的弹层（原生 popover，点外面或按 Esc 关闭） */
+.drawer {
+  position: fixed; inset: 0 0 0 auto; margin: 0; width: min(400px, 100vw); height: 100dvh; max-height: none;
+  border: 0; border-left: 1px solid var(--line); padding: 0; background: var(--bg); color: var(--fg); box-shadow: var(--shadow);
+  overflow: hidden; transition: transform .18s ease-out, opacity .18s ease-out;
+}
+.drawer:popover-open { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+@starting-style { .drawer:popover-open { transform: translateX(24px); opacity: 0; } }
+.drawer::backdrop { background: rgb(8 16 15 / .3); }
+.drawer-head { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.drawer-head h2 { margin: 0; font-family: var(--f-display); font-size: 18px; }
+.drawer-head .x { margin-left: auto; border: 0; background: transparent; cursor: pointer; font-size: 22px; line-height: 1; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
+.drawer-body { overflow-y: auto; padding: 16px 20px calc(20px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; align-content: start; }
+.drawer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; }
-.panel h2 { font-family: var(--f-display); font-size: 15px; margin: 0; font-weight: 600; }
+.panel h3 { font-family: var(--f-display); font-size: 15px; margin: 0; font-weight: 600; }
 .up-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .up-item { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; align-items: start; cursor: pointer; border-radius: 8px; padding: 6px; margin: -6px; }
 .up-item:hover { background: var(--surface-2); }
@@ -270,7 +291,13 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
 
 @media (max-width: 640px) {
   .top h1 { font-size: 22px; }
-  .metric .value { font-size: 24px; }
+  /* 手机上摘要排成 3 列、去掉小字，阶段筛选横向滑动，让列表尽量出现在第一屏 */
+  .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .metric { padding: 10px 12px; }
+  .metric .value { font-size: 22px; }
+  .metric .note { display: none; }
+  .funnel { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+  .stage-chip { flex: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -283,10 +310,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       <p class="sub">记下每一份投递，跟进每一个阶段。拖动卡片即可改状态。</p>
     </div>
     <div class="top-actions">
-      <button class="btn" id="importBtn" type="button">导入备份</button>
-      <button class="btn" id="backupBtn" type="button">导出备份</button>
-      <button class="btn" id="exportBtn" type="button">导出 CSV</button>
-      <input type="file" id="importFile" accept=".json,application/json" hidden>
+      <button class="btn" id="upBtn" type="button" popovertarget="upPanel">接下来 <span class="count" id="upCount" hidden></span></button>
+      <button class="btn" id="infoBtn" type="button" popovertarget="infoPanel">数据与备份</button>
       <button class="btn primary" id="addBtn" type="button">＋ 新增投递</button>
     </div>
   </header>
@@ -311,37 +336,58 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     </div>
   </div>
 
-  <div class="main">
-    <section id="content" aria-live="polite">
-      <div class="state" id="loading">
-        <h3>正在读取投递记录…</h3>
-        <p>正在连接本地 SQLite 数据库。</p>
+  <section id="content" aria-live="polite">
+    <div class="state" id="loading">
+      <h3>正在读取投递记录…</h3>
+      <p>正在连接本地 SQLite 数据库。</p>
+    </div>
+  </section>
+</div>
+
+<div class="drawer" id="upPanel" popover aria-labelledby="upTitle">
+  <div class="drawer-head">
+    <h2 id="upTitle">接下来</h2>
+    <button type="button" class="x" popovertarget="upPanel" popovertargetaction="hide" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body">
+    <ul class="up-list" id="upcoming"></ul>
+    <p class="muted" id="upEmpty">给投递填上「下一步」和日期，面试、笔试、跟进提醒都会排在这里。</p>
+  </div>
+</div>
+
+<div class="drawer" id="infoPanel" popover aria-labelledby="infoTitle">
+  <div class="drawer-head">
+    <h2 id="infoTitle">数据与备份</h2>
+    <button type="button" class="x" popovertarget="infoPanel" popovertargetaction="hide" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body">
+    <div class="panel">
+      <h3>备份与导出</h3>
+      <p class="muted mono" id="lastBackup"></p>
+      <div class="drawer-actions">
+        <button class="btn" id="backupBtn" type="button">导出备份</button>
+        <button class="btn" id="importBtn" type="button">导入备份</button>
+        <button class="btn" id="exportBtn" type="button">导出 CSV</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
-    </section>
-    <aside class="aside">
-      <div class="panel">
-        <h2>接下来</h2>
-        <ul class="up-list" id="upcoming"></ul>
-        <p class="muted" id="upEmpty">给投递填上「下一步」和日期，面试、笔试、跟进提醒都会排在这里。</p>
-      </div>
-      <div class="panel">
-        <h2>数据保存在哪</h2>
-        <p class="muted">记录存在本机的 SQLite 数据库文件里，不联网、不上传。换浏览器也能看到同样的记录。启动窗口关掉后就无法保存，重新双击「启动求职看板.command」即可。</p>
-        <p class="muted mono" id="dbPath" style="overflow-wrap:anywhere"></p>
-        <p class="muted mono" id="lastBackup"></p>
-      </div>
-      <div class="panel">
-        <h2>阶段说明</h2>
-        <p class="muted">Review = 对方已经看过你的简历，卡片上可以直接点「+1 查看」记录被看了几次。有回音 = 进入测评、面试、Offer，或收到拒信。已投递 / Review 超过 14 天没有变化的卡片会标上「久无回音」，可以考虑跟进或归档。</p>
-      </div>
-    </aside>
+      <p class="muted">「导出备份」得到一个 .json 文件，换电脑或误删时用「导入备份」恢复；CSV 可以用 Excel 打开。</p>
+    </div>
+    <div class="panel">
+      <h3>数据保存在哪</h3>
+      <p class="muted">记录存在本机的 SQLite 数据库文件里，不联网、不上传。换浏览器也能看到同样的记录。启动窗口关掉后就无法保存，重新双击「启动求职看板.command」即可。</p>
+      <p class="muted mono" id="dbPath" style="overflow-wrap:anywhere"></p>
+    </div>
+    <div class="panel">
+      <h3>阶段说明</h3>
+      <p class="muted">Review = 对方已经看过你的简历，卡片上可以直接点「+1 查看」记录被看了几次。有回音 = 进入测评、面试、Offer，或收到拒信。已投递 / Review 超过 14 天没有变化的卡片会标上「久无回音」，可以考虑跟进或归档。</p>
+    </div>
   </div>
 </div>
 
 <dialog id="dlg" aria-labelledby="dlgTitle" closedby="none">
   <form class="dlg" id="form" novalidate>
     <div class="dlg-head">
-      <h2 id="dlgTitle">新增投递</h2>
+      <h2 id="dlgTitle" tabindex="-1">新增投递</h2>
       <button type="button" class="x" id="dlgClose" aria-label="关闭">×</button>
     </div>
     <div class="dlg-body">
@@ -529,6 +575,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     });
   }
   const byUpdated = (x, y) => String(y.updatedAt || '').localeCompare(String(x.updatedAt || ''));
+  // 列表默认：最新创建的在前（编辑旧记录不会把它顶到最上面）
+  const byCreated = (x, y) => String(y.createdAt || '').localeCompare(String(x.createdAt || '')) || byUpdated(x, y);
 
   // ---------- render ----------
   function render() {
@@ -537,7 +585,11 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     $('exportBtn').disabled = !apps.length;
     $('backupBtn').disabled = !apps.length;
     let lb = null; try { lb = localStorage.getItem(BACKUP_KEY); } catch {}
-    $('lastBackup').textContent = lb ? `上次导出备份：${lb.slice(0, 10)}` : (apps.length ? '还没有导出过备份' : '');
+    $('lastBackup').textContent = lb ? `上次导出备份：${lb.slice(0, 10)}` : (apps.length ? '还没有导出过备份' : '还没有记录');
+    // 有记录但从没备份、或超过 14 天没备份：按钮上亮个小点提醒
+    const stale = apps.length > 0 && (!lb || daysSince(lb.slice(0, 10)) > STALE_DAYS);
+    $('infoBtn').classList.toggle('nudge', stale);
+    $('infoBtn').title = stale ? (lb ? `已经 ${daysSince(lb.slice(0, 10))} 天没导出备份了` : '还没有导出过备份') : '';
   }
 
   function metric(label, value, note) {
@@ -596,17 +648,25 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
 
   function renderUpcoming() {
     const list = apps.filter(a => isOpen(a) && isDay(a.nextDate))
-      .sort((x, y) => x.nextDate.localeCompare(y.nextDate)).slice(0, 8);
+      .sort((x, y) => x.nextDate.localeCompare(y.nextDate));
+    const urgent = list.filter(a => daysSince(a.nextDate) >= 0).length;   // 今天到期或已过期
+    $('upCount').textContent = list.length; $('upCount').hidden = !list.length;
+    $('upBtn').classList.toggle('urgent', urgent > 0);
+    $('upBtn').title = urgent ? `${urgent} 项今天到期或已过期` : list.length ? `${list.length} 项待办` : '没有待办';
     $('upEmpty').hidden = list.length > 0;
     $('upcoming').replaceChildren(...list.map(a => {
       const d = daysSince(a.nextDate);
       const cls = 'up-item' + (d > 0 ? ' overdue' : d === 0 ? ' today' : '');
       const sub = d > 0 ? `已过 ${d} 天 · ${a.company}` : d === 0 ? `今天 · ${a.company}` : `${fmtWeek(a.nextDate)} · ${a.company}`;
-      return h('li', { class: cls, tabindex: '0', role: 'button', onclick: () => openForm(a), onkeydown: e => { if (e.key === 'Enter') openForm(a); } },
+      return h('li', { class: cls, tabindex: '0', role: 'button', onclick: () => openFromDrawer(a), onkeydown: e => activate(e, () => openFromDrawer(a)) },
         h('div', { class: 'up-date' }, h('b', { text: parseDay(a.nextDate).getDate() }), `${parseDay(a.nextDate).getMonth() + 1}月`),
         h('div', { class: 'up-text' }, h('div', { class: 't', text: a.nextStep || '跟进' }), h('div', { class: 's', text: sub })));
     }));
   }
+
+  // 回车 / 空格打开。必须 preventDefault：否则这次按键会落到弹窗里刚获得焦点的按钮上，把弹窗又关掉
+  function activate(e, fn) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }
+  function openFromDrawer(a) { const p = $('upPanel'); if (p.matches(':popover-open')) p.hidePopover(); openForm(a); }
 
   function cardFor(a) {
     const since = daysSince(a.appliedAt);
@@ -681,7 +741,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     return el;
   }
 
-  // 列表视图：点表头排序。第一次升序、第二次降序、第三次恢复默认（最近更新在前）。空值总排在最后。
+  // 列表视图：点表头排序。第一次升序、第二次降序、第三次恢复默认（最新创建在前）。空值总排在最后。
   const STAGE_ORDER = Object.fromEntries(STAGES.map((s, i) => [s.k, i]));
   const MODE_ORDER = Object.fromEntries(MODES.map((m, i) => [m.k, i]));
   const txt = v => String(v || '').trim() || null;
@@ -715,22 +775,22 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   const HAN = /^\s*\p{Script=Han}/u;
   function sortRows(list) {
     const col = sort && TABLE_COLS.find(c => c.k === sort.k);
-    if (!col) return [...list].sort(byUpdated);
+    if (!col) return [...list].sort(byCreated);
     return list.map(a => ({ a, v: col.v(a) })).sort((x, y) => {
-      if (x.v == null || y.v == null) return x.v == null && y.v == null ? byUpdated(x.a, y.a) : x.v == null ? 1 : -1;
+      if (x.v == null || y.v == null) return x.v == null && y.v == null ? byCreated(x.a, y.a) : x.v == null ? 1 : -1;
       const c = typeof x.v === 'number' && typeof y.v === 'number' ? x.v - y.v
         : (HAN.test(x.v) - HAN.test(y.v)) || collator.compare(String(x.v), String(y.v));   // 英文名在前，中文按拼音排在后
-      return c * sort.dir || byUpdated(x.a, y.a);
+      return c * sort.dir || byCreated(x.a, y.a);
     }).map(x => x.a);
   }
 
   function tableFor(list) {
-    const rows = sortRows(list).map(a => h('tr', { tabindex: '0', onclick: () => openForm(a), onkeydown: e => { if (e.key === 'Enter') openForm(a); } },
+    const rows = sortRows(list).map(a => h('tr', { tabindex: '0', onclick: () => openForm(a), onkeydown: e => activate(e, () => openForm(a)) },
       ...TABLE_COLS.map(c => c.td(a))));
     const head = TABLE_COLS.map(c => {
       const on = sort && sort.k === c.k;
       return h('th', { 'data-k': c.k, 'aria-sort': on ? (sort.dir === 1 ? 'ascending' : 'descending') : null },
-        h('button', { class: 'th-sort', type: 'button', title: on ? (sort.dir === 1 ? '再点一次降序' : '再点一次恢复默认排序') : '点击排序', onclick: () => setSort(c.k) },
+        h('button', { class: 'th-sort', type: 'button', title: on ? (sort.dir === 1 ? '再点一次降序' : '再点一次恢复默认排序（最新创建在前）') : '点击排序', onclick: () => setSort(c.k) },
           c.t, h('span', { class: 'arrow', 'aria-hidden': 'true', text: on && sort.dir === -1 ? '▼' : '▲' })));
     });
     return h('div', { class: 'table-scroll' }, h('table', null,
@@ -911,12 +971,25 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     for (const el of $('form').querySelectorAll('input, select, textarea')) el.disabled = !canWrite;
     $('saveBtn').hidden = !canWrite;
     $('viewAddBtn').hidden = !canWrite;
+    const c = $('cancelBtn'); c.classList.remove('danger', 'armed'); c.textContent = '取消';
     const dlg = $('dlg');
     if (!dlg.open) dlg.showModal();
-    // showModal 之后立刻同步聚焦，不用定时器：定时器晚到时会把正在打字的光标抢回「公司」
-    if (!a) $('f-company').focus();
+    // showModal 之后立刻同步聚焦，不用定时器：定时器晚到时会把正在打字的光标抢回「公司」。
+    // 编辑时聚焦标题，不要让焦点落在右上角的 ×（一按回车就关了）
+    (a ? $('dlgTitle') : $('f-company')).focus();
+    formSnap = JSON.stringify(formValues());
   }
   function closeForm() { $('dlg').close(); editing = null; formBase = null; }
+  // 关闭（×、取消、Esc）：有没保存的修改时先提醒，再点一次才真的关
+  let formSnap = '';
+  function requestClose() {
+    const c = $('cancelBtn');
+    const dirty = canWrite && JSON.stringify(formValues()) !== formSnap;
+    if (!dirty || c.classList.contains('armed')) return closeForm();
+    c.classList.add('danger', 'armed'); c.textContent = '放弃修改';
+    $('formErr').textContent = '有修改还没保存：点「保存」，或再点一次「放弃修改」关闭。';
+    c.focus();
+  }
 
   // ---------- 保存编辑：只提交改过的字段，和别的标签页的修改合并 ----------
   const FORM_KEYS = [...FIELDS, 'status', 'workMode'];
@@ -1006,11 +1079,11 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     try { await remove(id); closeForm(); toast(`已删除：${name}`); }
     catch (err) { $('formErr').textContent = '没删除成功：' + explain(err); }
   });
-  $('dlgClose').addEventListener('click', closeForm);
-  $('cancelBtn').addEventListener('click', closeForm);
-  // 只能点 × / 取消关闭：点遮罩不关，Esc 也不关（避免误触丢掉没保存的内容）
+  $('dlgClose').addEventListener('click', requestClose);
+  $('cancelBtn').addEventListener('click', requestClose);
+  // 点遮罩不关；Esc 和 × / 取消一样：没改过就关，改过先提醒
   $('dlg').addEventListener('cancel', e => e.preventDefault());
-  $('dlg').addEventListener('keydown', e => { if (e.key === 'Escape') e.preventDefault(); });
+  $('dlg').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); requestClose(); } });
 
   function syncUrlOpen() {
     let u = $('f-url').value.trim();
@@ -1062,7 +1135,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       if (!Array.isArray(list)) throw new Error('format');
       const res = await api('POST', '/api/import', { applications: list });
       await refresh(); announce();
-      toast(`导入完成：新增 ${res.added} 条，更新 ${res.updated} 条` + (res.skipped ? `，跳过 ${res.skipped} 条` : ''));
+      toast(`导入完成：新增 ${res.added} 条，更新 ${res.updated} 条` + (res.unchanged ? `，${res.unchanged} 条已是最新` : '')
+        + (res.skipped ? `，跳过 ${res.skipped} 条（看板里的更新或格式不对）` : ''));
     } catch (err) { toast(err && (err.msg || err.offline) ? '导入失败：' + explain(err) : '导入失败：请选择本看板导出的 .json 备份文件。'); }
   });
 

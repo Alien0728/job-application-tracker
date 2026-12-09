@@ -220,6 +220,76 @@ class BoardE2ETest(unittest.TestCase):
         rec = self.api_apps()["示例科技有限公司（示例，可删除）"]
         self.assertEqual((rec["notes"], rec["status"], len(rec["views"])), ("别处改的", "interview", 3))
 
+    def test_upcoming_and_data_live_in_drawers(self):
+        page = self.page
+        # 示例记录有「下一步」日期且已经过期：按钮上显示数量并标红
+        expect(page.locator("#upCount")).to_have_text("1")
+        expect(page.locator("#upBtn")).to_have_class(re.compile(r"\burgent\b"))
+        expect(page.locator("#upPanel")).to_be_hidden()
+        page.click("#upBtn")
+        item = page.locator("#upcoming li", has_text="示例科技")
+        expect(item).to_be_visible()
+        item.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#dlg")).to_be_visible()
+        expect(page.locator("#upPanel")).to_be_hidden()
+        expect(page.locator("#f-company")).to_have_value(re.compile("示例科技"))
+        page.click("#dlgClose")
+        expect(page.locator("#dlg")).to_be_hidden()
+        # 导入导出都在「数据与备份」里；从没备份过时按钮上有提醒
+        expect(page.locator("#backupBtn")).to_be_hidden()
+        expect(page.locator("#infoBtn")).to_have_class(re.compile(r"\bnudge\b"))
+        page.click("#infoBtn")
+        expect(page.locator("#backupBtn")).to_be_visible()
+        expect(page.locator("#dbPath")).to_contain_text(".db")
+        with page.expect_download():
+            page.click("#backupBtn")
+        expect(page.locator("#infoBtn")).not_to_have_class(re.compile(r"\bnudge\b"))
+        page.keyboard.press("Escape")
+        expect(page.locator("#infoPanel")).to_be_hidden()
+
+    def test_keyboard_enter_opens_list_row_and_keeps_it_open(self):
+        page = self.page
+        page.click("#viewList")
+        page.locator("tbody tr").first.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(200)
+        expect(page.locator("#dlg")).to_be_visible()   # 以前这次回车会落到 × 上，弹窗一闪就关
+        expect(page.locator("#dlgTitle")).to_be_focused()
+        page.keyboard.press("Escape")   # 没改过：Esc 直接关
+        expect(page.locator("#dlg")).to_be_hidden()
+
+    def test_closing_with_unsaved_changes_asks_first(self):
+        page = self.page
+        page.click("#addBtn")
+        page.fill("#f-company", "半填的公司")
+        page.click("#cancelBtn")
+        expect(page.locator("#dlg")).to_be_visible()
+        expect(page.locator("#cancelBtn")).to_have_text("放弃修改")
+        expect(page.locator("#formErr")).to_contain_text("还没保存")
+        page.keyboard.press("Escape")   # 第二次才关
+        expect(page.locator("#dlg")).to_be_hidden()
+        self.assertNotIn("半填的公司", self.api_apps())
+        # 再打开时按钮恢复成「取消」
+        page.click("#addBtn")
+        expect(page.locator("#cancelBtn")).to_have_text("取消")
+        page.click("#dlgClose")
+        expect(page.locator("#dlg")).to_be_hidden()
+
+    def test_phone_layout_fits_and_list_starts_on_first_screen(self):
+        ctx = self.browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        try:
+            page = ctx.new_page()
+            page.route("https://fonts.googleapis.com/**", lambda r: r.abort())
+            page.route("https://fonts.gstatic.com/**", lambda r: r.abort())
+            page.goto(f"http://127.0.0.1:{self.port}/")
+            expect(page.locator("tbody tr").first).to_be_visible()   # 手机默认列表视图
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390, "整页不能横向撑宽")
+            self.assertLess(page.evaluate("document.querySelector('#content').getBoundingClientRect().top"), 844)
+            expect(page.locator("#addBtn")).to_be_in_viewport()
+        finally:
+            ctx.close()
+
     def test_board_shows_seed_in_review_with_remote_tag(self):
         review = self.page.locator('section.col[data-st="review"]')
         card = review.locator(".card", has_text="示例科技")
@@ -288,6 +358,35 @@ class BoardE2ETest(unittest.TestCase):
         header.locator("button").click()
         page.reload()
         expect(page.locator('th[data-k="company"]')).to_have_attribute("aria-sort", "ascending")
+
+    def test_list_default_order_is_newest_created_first(self):
+        rows = (("c-1", "Oldest Co", "2026-02-01"), ("c-2", "Middle Co", "2026-02-02"), ("c-3", "Newest Co", "2026-02-03"))
+        for rid, company, created in rows:
+            call(self.port, "PUT", f"/api/applications/{rid}", {
+                "id": rid, "company": company, "role": "Dev", "status": "applied", "appliedAt": created,
+                "createdAt": f"{created}T00:00:00.000Z", "updatedAt": f"{created}T00:00:00.000Z", "baseUpdatedAt": None,
+            })
+        page = self.page
+        page.evaluate("localStorage.clear()")
+        page.reload()
+        page.click("#viewList")
+        # 刚编辑过最旧的那条：默认排序按创建时间，它不应该跑到最上面
+        page.locator("tbody tr", has_text="Oldest Co").click()
+        page.fill("#f-notes", "刚改过")
+        self.save()
+
+        def companies():
+            return [c.strip() for c in page.locator("tbody tr td:first-child .co").all_inner_texts()]
+
+        order = companies()
+        self.assertEqual(order[:3], ["Newest Co", "Middle Co", "Oldest Co"])
+        self.assertEqual(order[-1], "示例科技有限公司（示例，可删除）")   # 示例记录创建于 2026-01-05，最旧
+        expect(page.locator("th[aria-sort]")).to_have_count(0)
+        # 点三次表头恢复默认后还是这个顺序
+        header = page.locator('th[data-k="company"] button')
+        for _ in range(3):
+            header.click()
+        self.assertEqual(companies(), order)
 
     def test_filter_by_work_mode(self):
         page = self.page
