@@ -82,14 +82,16 @@ index.html              The whole front end: one file, plain JavaScript, no buil
 | Method | Path | |
 |---|---|---|
 | `GET` | `/api/applications` | All applications, with `history` and `views` |
-| `PUT` | `/api/applications/{id}` | Create or replace one application |
+| `PUT` | `/api/applications/{id}` | Create or update one application (see below) |
 | `DELETE` | `/api/applications/{id}` | Delete one application |
 | `POST` | `/api/import` | Import a JSON backup |
 | `GET` | `/api/info` | Database path |
 
 Write requests must send the header `X-Job-Tracker: 1`.
 
-When the server starts with an older database, it migrates the schema automatically (for example, adding the Review status or the `work_mode` column).
+`PUT` uses optimistic concurrency so two open tabs can't overwrite each other. The body must include `baseUpdatedAt`: `null` to create, or the `updatedAt` the page last saw to update. If the stored version has changed since, the server answers `409` with the current record (or `null` if it was deleted) and saves nothing. The page then merges both sides' edits, or shows the conflicting fields. A request without `baseUpdatedAt` gets `428` (an old page that needs reloading). The server sets `updatedAt` itself. A new application must start as `wish` or `applied`, and an application's applied date is never cleared once set.
+
+When the server starts with an older database, it migrates the schema automatically (for example, adding the Review status or the `work_mode` column). It also repairs applied dates that older versions cleared when a card moved past Review, and aligns the first "applied" history entry with the applied date.
 
 ## Development
 

@@ -131,7 +131,10 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual({k: a["workMode"] for k, a in apps.items()},
                                  {"a": "remote", "b": "hybrid", "c": "onsite", "d": "remote"})
                 self.assertEqual(apps["b"]["status"], "interview")
-                self.assertEqual(apps["b"]["history"], [{"status": "interview", "at": "2026-01-03"}])
+                # 面试中却没有投递日期：按状态记录补回，并补上「已投递」
+                self.assertEqual(apps["b"]["appliedAt"], "2026-01-03")
+                self.assertEqual(apps["b"]["history"],
+                                 [{"status": "applied", "at": "2026-01-03"}, {"status": "interview", "at": "2026-01-03"}])
                 self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
                 self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 # 新状态可以写进去，状态记录的外键仍然指向 applications
@@ -140,6 +143,55 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(conn.execute("SELECT count(*) FROM status_history WHERE application_id = 'b'").fetchone()[0], 0)
                 row = conn.execute("SELECT 状态, 工作方式, 被查看次数 FROM v_applications WHERE id = 'a'").fetchone()
                 self.assertEqual(tuple(row), ("Review", "On-site", 1))
+
+
+class RepairTest(unittest.TestCase):
+    """旧版页面拖动卡片时清空了投递日期、状态记录对不上投递日期，启动时自动修好。"""
+
+    def apps(self) -> dict:
+        with server.db() as conn:
+            return {a["id"]: a for a in server.list_all(conn)}
+
+    def test_repairs_and_is_idempotent(self):
+        with temp_db():
+            with server.db() as conn:
+                def add(rid, status, applied, hist, created="2026-03-01T09:00:00.000Z"):
+                    server.upsert(conn, server.clean(record(
+                        id=rid, status=status, appliedAt=applied, createdAt=created,
+                        history=[{"status": s, "at": d} for s, d in hist])))
+                # 拖到面试 → 投递日期被清空
+                add("cleared", "interview", "", [("applied", "2026-03-02"), ("review", "2026-03-04"), ("interview", "2026-03-06")])
+                # 只经过 Review 的也能补
+                add("review-only", "rejected", "", [("review", "2026-03-05"), ("rejected", "2026-03-07")])
+                # 新增时补录以前投的：状态记录是录入当天
+                add("backdated", "applied", "2026-02-20", [("applied", "2026-03-01")])
+                # 直接以「未通过」新增的：没有「已投递」记录
+                add("no-applied", "rejected", "2026-02-25", [("rejected", "2026-03-01")])
+                # 没线索的就用创建日期
+                add("no-clue", "assess", "", [], created="2026-03-03T09:00:00.000Z")
+                # 这些不该动
+                add("wish", "wish", "", [("wish", "2026-03-01")])
+                add("closed-unsent", "closed", "", [("closed", "2026-03-01")])
+                add("fine", "review", "2026-03-01", [("applied", "2026-03-01"), ("review", "2026-03-02")])
+                # 改了会打乱顺序的不动：想投在投递日期之后
+                add("odd-order", "applied", "2026-02-01", [("wish", "2026-02-10"), ("applied", "2026-02-15")])
+            before = self.apps()
+            server.init_db()
+            a = self.apps()
+            hist = {k: [(h["status"], h["at"]) for h in v["history"]] for k, v in a.items()}
+            self.assertEqual(a["cleared"]["appliedAt"], "2026-03-02")
+            self.assertEqual(hist["cleared"], [("applied", "2026-03-02"), ("review", "2026-03-04"), ("interview", "2026-03-06")])
+            self.assertEqual(a["review-only"]["appliedAt"], "2026-03-05")
+            self.assertEqual(hist["review-only"], [("applied", "2026-03-05"), ("review", "2026-03-05"), ("rejected", "2026-03-07")])
+            self.assertEqual(hist["backdated"], [("applied", "2026-02-20")])
+            self.assertEqual(hist["no-applied"], [("applied", "2026-02-25"), ("rejected", "2026-03-01")])
+            self.assertEqual(a["no-clue"]["appliedAt"], "2026-03-03")
+            for rid in ("wish", "closed-unsent", "fine", "odd-order"):
+                self.assertEqual(a[rid], before[rid], rid)
+            # 更新时间不动（不然导入备份时会被当成更新过）
+            self.assertEqual({k: v["updatedAt"] for k, v in a.items()}, {k: v["updatedAt"] for k, v in before.items()})
+            with server.db() as conn:
+                self.assertEqual(server.repair_applied_dates(conn), 0)
 
 
 class ApiTest(unittest.TestCase):
@@ -187,7 +239,9 @@ class ApiTest(unittest.TestCase):
             (None, b"{not json", 400),
             (None, b"\xff\xfe", 400),
             (None, b"[1, 2]", 400),
-            (None, b'{"id": "t-1", "company": "A", "role": "B", "status": "applied", "createdAt": "x", "history": 5}', 400),
+            (None, b'{"id": "t-1", "company": "A", "role": "B", "status": "applied", "createdAt": "x", '
+                   b'"history": 5, "baseUpdatedAt": null}', 400),
+            (None, b'{"id": "t-1", "company": "A", "role": "B", "status": "applied", "createdAt": "x", "baseUpdatedAt": 5}', 400),
         ]
         for headers, raw, want in cases:
             with self.subTest(raw=raw, headers=headers):
@@ -208,6 +262,78 @@ class ApiTest(unittest.TestCase):
             with self.subTest(path=path):
                 status, _ = call(self.port, method, path, record())
                 self.assertEqual(status, 404)
+
+    def put(self, rid: str, **over):
+        return call(self.port, "PUT", f"/api/applications/{rid}", record(id=rid, **over))
+
+    def test_page_without_version_is_told_to_reload(self):
+        rec = record()
+        del rec["baseUpdatedAt"]
+        status, body = call(self.port, "PUT", "/api/applications/t-1", rec)
+        self.assertEqual(status, 428)
+        self.assertIn("刷新", body["error"])
+
+    def test_new_application_only_wish_or_applied(self):
+        for st in ("review", "assess", "interview", "offer", "rejected", "closed"):
+            with self.subTest(status=st):
+                status, body = self.put("t-" + st, status=st)
+                self.assertEqual(status, 400)
+                self.assertIn("想投", body["error"])
+        self.assertEqual(self.put("t-wish", status="wish", appliedAt="")[0], 200)
+        self.assertEqual(self.put("t-applied", status="applied")[0], 200)
+
+    def test_create_does_not_overwrite_existing(self):
+        _, first = self.put("t-1", notes="first")
+        status, body = self.put("t-1", notes="second")
+        self.assertEqual(status, 409)
+        self.assertEqual(body["current"]["notes"], "first")
+
+    def test_stale_edit_is_rejected_not_overwritten(self):
+        """两个标签页打开同一条：A 先保存，B 用旧版本保存会被拒，并拿到 A 的版本。"""
+        _, v1 = self.put("t-1")
+        status, v2 = self.put("t-1", notes="tab A", baseUpdatedAt=v1["updatedAt"])
+        self.assertEqual(status, 200)
+        self.assertGreater(v2["updatedAt"], v1["updatedAt"])
+        status, body = self.put("t-1", notes="tab B", baseUpdatedAt=v1["updatedAt"])
+        self.assertEqual(status, 409)
+        self.assertEqual(body["current"], v2)
+        _, apps = call(self.port, "GET", "/api/applications")
+        self.assertEqual(next(a for a in apps if a["id"] == "t-1")["notes"], "tab A")
+        # 拿最新版本再存就可以
+        status, v3 = self.put("t-1", notes="tab B", baseUpdatedAt=v2["updatedAt"])
+        self.assertEqual((status, v3["notes"]), (200, "tab B"))
+
+    def test_edit_of_deleted_record_is_409_without_current(self):
+        _, v1 = self.put("t-1")
+        call(self.port, "DELETE", "/api/applications/t-1")
+        status, body = self.put("t-1", baseUpdatedAt=v1["updatedAt"])
+        self.assertEqual(status, 409)
+        self.assertIsNone(body["current"])
+        _, apps = call(self.port, "GET", "/api/applications")
+        self.assertNotIn("t-1", [a["id"] for a in apps])
+
+    def test_server_owns_versions_and_created_at(self):
+        _, v1 = self.put("t-1", updatedAt="2099-01-01T00:00:00.000Z")
+        self.assertLess(v1["updatedAt"], "2099")
+        _, v2 = self.put("t-1", createdAt="2000-01-01T00:00:00.000Z", updatedAt="2000-01-01T00:00:00.000Z", baseUpdatedAt=v1["updatedAt"])
+        self.assertEqual(v2["createdAt"], v1["createdAt"])
+        self.assertGreater(v2["updatedAt"], v1["updatedAt"])
+
+    def test_next_version_always_moves_forward(self):
+        future = "2999-01-01T00:00:00.999Z"
+        self.assertEqual(server.next_version(future), "2999-01-01T00:00:01.000Z")
+        self.assertGreater(server.next_version("garbage"), "garbage")
+
+    def test_applied_date_is_never_cleared(self):
+        _, v = self.put("t-1", appliedAt="2026-01-02")
+        for st in ("review", "assess", "interview", "offer", "rejected", "closed", "wish", "applied"):
+            with self.subTest(status=st):
+                # 旧版页面切状态时会发空的投递日期
+                status, v = self.put("t-1", status=st, appliedAt="", baseUpdatedAt=v["updatedAt"])
+                self.assertEqual((status, v["status"], v["appliedAt"]), (200, st, "2026-01-02"))
+        # 手动改成别的日期是可以的
+        _, v = self.put("t-1", appliedAt="2026-01-01", baseUpdatedAt=v["updatedAt"])
+        self.assertEqual(v["appliedAt"], "2026-01-01")
 
     def test_import_merges_by_updated_at(self):
         call(self.port, "PUT", "/api/applications/t-1", record(updatedAt="2026-02-01T00:00:00Z", notes="current"))

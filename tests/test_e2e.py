@@ -57,11 +57,168 @@ class BoardE2ETest(unittest.TestCase):
         self.context.close()
         self._srv.__exit__(None, None, None)
         self._db.__exit__(None, None, None)
-        self.assertEqual([e for e in self.errors if "net::ERR_FAILED" not in e], [], "页面不应有 JS 报错")
+        self.assertEqual([e for e in self.errors if "net::ERR_FAILED" not in e and "status of 409" not in e], [], "页面不应有 JS 报错")
 
     def api_apps(self) -> dict:
         _, apps = call(self.port, "GET", "/api/applications")
         return {a["company"]: a for a in apps}
+
+    def today(self) -> str:
+        # 页面用浏览器本地时区算「今天」，测试也一样
+        return self.page.evaluate("new Date().toLocaleDateString('sv')")
+
+    def open_card(self, company: str, page=None):
+        page = page or self.page
+        page.locator(".card", has_text=company).click()
+        expect(page.locator("#dlg")).to_be_visible()
+
+    def save(self, page=None):
+        page = page or self.page
+        page.click("#saveBtn")
+        expect(page.locator("#dlg")).to_be_hidden()
+
+    def drag(self, company: str, column: str):
+        # 无头浏览器里鼠标拖放不稳定，直接派发 HTML5 拖放事件（页面走的是同一套处理逻辑）
+        dt = self.page.evaluate_handle("new DataTransfer()")
+        self.page.locator(".card", has_text=company).dispatch_event("dragstart", {"dataTransfer": dt})
+        col = self.page.locator(f'section.col[data-st="{column}"]')
+        col.dispatch_event("dragover", {"dataTransfer": dt})
+        col.dispatch_event("drop", {"dataTransfer": dt})
+
+    def test_add_then_edit_many_times_keeps_progress_and_applied_date(self):
+        """新增投递 → 编辑 → 编辑 …：每次换状态，投递日期都不变，状态记录一条条往后加。"""
+        page, applied = self.page, "2026-01-05"
+        page.click("#addBtn")
+        # 新增只能选「想投」「已投递」
+        expect(page.locator("#statusPick button")).to_have_text(["想投", "已投递"])
+        expect(page.locator("#statusPick [aria-pressed=true]")).to_have_text("已投递")
+        page.fill("#f-company", "Flow Pte Ltd")
+        page.fill("#f-role", "Engineer")
+        page.fill("#f-appliedAt", applied)
+        self.save()
+        rec = self.api_apps()["Flow Pte Ltd"]
+        self.assertEqual((rec["status"], rec["appliedAt"]), ("applied", applied))
+        # 补录以前投的：「已投递」那条记在投递日期
+        self.assertEqual(rec["history"], [{"status": "applied", "at": applied}])
+
+        today = self.today()
+        history = list(rec["history"])
+        for st in ("review", "assess", "interview", "offer", "rejected", "closed", "wish", "applied", "interview"):
+            with self.subTest(status=st):
+                self.open_card("Flow Pte Ltd")
+                expect(page.locator("#statusPick button")).to_have_count(8)
+                page.click(f'#statusPick [data-st="{st}"]')
+                expect(page.locator("#f-appliedAt")).to_have_value(applied)
+                self.save()
+                rec = self.api_apps()["Flow Pte Ltd"]
+                history.append({"status": st, "at": today})
+                self.assertEqual((rec["status"], rec["appliedAt"]), (st, applied))
+                self.assertEqual(rec["history"], history)
+
+        # 只改别的字段：状态、日期、状态记录都不动
+        self.open_card("Flow Pte Ltd")
+        page.fill("#f-notes", "二面过了")
+        self.save()
+        rec = self.api_apps()["Flow Pte Ltd"]
+        self.assertEqual((rec["status"], rec["appliedAt"], rec["notes"]), ("interview", applied, "二面过了"))
+        self.assertEqual(rec["history"], history)
+
+        # 拖动卡片换状态也一样
+        self.drag("Flow Pte Ltd", "offer")
+        expect(page.locator('section.col[data-st="offer"] .card', has_text="Flow Pte Ltd")).to_be_visible()
+        self.drag("Flow Pte Ltd", "closed")
+        expect(page.locator('section.col[data-st="closed"] .card', has_text="Flow Pte Ltd")).to_be_visible()
+        rec = self.api_apps()["Flow Pte Ltd"]
+        self.assertEqual((rec["status"], rec["appliedAt"]), ("rejected", applied))
+        self.assertEqual([h["status"] for h in rec["history"][-2:]], ["offer", "rejected"])
+
+    def test_wish_gets_applied_date_only_when_sent(self):
+        page = self.page
+        page.click("#addBtn")
+        page.click('#statusPick [data-st="wish"]')
+        expect(page.locator("#f-appliedAt")).to_have_value("")
+        page.fill("#f-company", "Wish Co")
+        page.fill("#f-role", "Dev")
+        self.save()
+        self.assertEqual(self.api_apps()["Wish Co"]["appliedAt"], "")
+
+        today = self.today()
+        self.open_card("Wish Co")
+        page.click('#statusPick [data-st="applied"]')
+        expect(page.locator("#f-appliedAt")).to_have_value(today)
+        page.click('#statusPick [data-st="wish"]')   # 改主意：自动补的日期撤回
+        expect(page.locator("#f-appliedAt")).to_have_value("")
+        page.click('#statusPick [data-st="applied"]')
+        self.save()
+        rec = self.api_apps()["Wish Co"]
+        self.assertEqual((rec["status"], rec["appliedAt"]), ("applied", today))
+        self.assertEqual([h["status"] for h in rec["history"]], ["wish", "applied"])
+
+        self.open_card("Wish Co")
+        page.click('#statusPick [data-st="assess"]')
+        page.fill("#f-appliedAt", "")   # 手动清空也不会把日期清掉
+        self.save()
+        self.assertEqual(self.api_apps()["Wish Co"]["appliedAt"], today)
+
+    def test_two_tabs_do_not_overwrite_each_other(self):
+        a = self.page
+        b = self.context.new_page()
+        b.route("https://fonts.googleapis.com/**", lambda r: r.abort())
+        b.route("https://fonts.gstatic.com/**", lambda r: r.abort())
+        b.goto(f"http://127.0.0.1:{self.port}/")
+        name = "示例科技"
+
+        # 两边同时打开同一条，各改各的字段 → 两边的修改都保留
+        self.open_card(name, a)
+        self.open_card(name, b)
+        a.fill("#f-notes", "A 改的备注")
+        b.fill("#f-salary", "B 改的薪资")
+        self.save(a)
+        expect(b.locator("#formErr")).to_contain_text("别的标签页改过")   # B 立刻收到提示
+        self.save(b)
+        expect(b.locator("#toast")).to_contain_text("保留了别的标签页的修改")
+        rec = self.api_apps()["示例科技有限公司（示例，可删除）"]
+        self.assertEqual((rec["notes"], rec["salary"]), ("A 改的备注", "B 改的薪资"))
+
+        # 两边改同一个字段 → 后保存的那边不会直接覆盖，先看到对方的值
+        self.open_card(name, a)
+        self.open_card(name, b)
+        a.fill("#f-notes", "A 第二次")
+        b.fill("#f-notes", "B 第二次")
+        b.fill("#f-contact", "B 的联系人")
+        self.save(a)
+        b.click("#saveBtn")
+        expect(b.locator("#formErr")).to_contain_text("备注（那边是「A 第二次」）")
+        expect(b.locator("#dlg")).to_be_visible()
+        self.assertEqual(self.api_apps()["示例科技有限公司（示例，可删除）"]["notes"], "A 第二次")
+        expect(b.locator("#f-notes")).to_have_value("B 第二次")
+        self.save(b)   # 确认后再点一次才覆盖
+        rec = self.api_apps()["示例科技有限公司（示例，可删除）"]
+        self.assertEqual((rec["notes"], rec["contact"], rec["salary"]), ("B 第二次", "B 的联系人", "B 改的薪资"))
+
+        # 一边改状态、另一边改备注：状态进度和投递日期都不受影响
+        self.open_card(name, a)
+        self.open_card(name, b)
+        a.click('#statusPick [data-st="interview"]')
+        b.fill("#f-notes", "B 第三次")
+        self.save(a)
+        self.save(b)
+        rec = self.api_apps()["示例科技有限公司（示例，可删除）"]
+        self.assertEqual((rec["status"], rec["appliedAt"], rec["notes"]), ("interview", "2026-01-05", "B 第三次"))
+        self.assertEqual([h["status"] for h in rec["history"]], ["applied", "review", "interview"])
+        b.close()
+
+    def test_card_action_on_stale_page_does_not_overwrite(self):
+        """页面上的数据旧了（别处改过但没通知到）：+1 查看会拿最新记录重算，不把别处的修改冲掉。"""
+        _, cur = call(self.port, "GET", "/api/applications")
+        seed = cur[0]
+        status, _ = call(self.port, "PUT", f"/api/applications/{seed['id']}",
+                         {**seed, "notes": "别处改的", "status": "interview", "baseUpdatedAt": seed["updatedAt"]})
+        self.assertEqual(status, 200)
+        self.page.locator(".card", has_text="示例科技").locator(".view-add").click()
+        expect(self.page.locator("#toast")).to_contain_text("第 3 次")
+        rec = self.api_apps()["示例科技有限公司（示例，可删除）"]
+        self.assertEqual((rec["notes"], rec["status"], len(rec["views"])), ("别处改的", "interview", 3))
 
     def test_board_shows_seed_in_review_with_remote_tag(self):
         review = self.page.locator('section.col[data-st="review"]')
@@ -89,7 +246,7 @@ class BoardE2ETest(unittest.TestCase):
     def test_plus_one_view_moves_card_to_review(self):
         call(self.port, "PUT", "/api/applications/e2e-1", {
             "id": "e2e-1", "company": "Viewed Co", "role": "Dev", "status": "applied", "appliedAt": "2026-01-02",
-            "createdAt": "2026-01-02T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
+            "createdAt": "2026-01-02T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z", "baseUpdatedAt": None,
         })
         self.page.reload()
         card = self.page.locator(".card", has_text="Viewed Co")
@@ -105,7 +262,7 @@ class BoardE2ETest(unittest.TestCase):
         for i, (rid, company) in enumerate((("s-1", "Beta"), ("s-2", "Alpha"), ("s-3", "建筑"))):
             call(self.port, "PUT", f"/api/applications/{rid}", {
                 "id": rid, "company": company, "role": "Dev", "status": "applied",
-                "createdAt": "2026-01-02T00:00:00Z", "updatedAt": f"2026-01-0{i + 2}T00:00:00Z",
+                "createdAt": "2026-01-02T00:00:00Z", "updatedAt": f"2026-01-0{i + 2}T00:00:00Z", "baseUpdatedAt": None,
             })
         page = self.page
         page.evaluate("localStorage.clear()")

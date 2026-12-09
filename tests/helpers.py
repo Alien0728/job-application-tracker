@@ -78,6 +78,7 @@ def record(**over) -> dict:
         "views": [],
         "createdAt": "2026-01-02T00:00:00.000Z",
         "updatedAt": "2026-01-02T00:00:00.000Z",
+        "baseUpdatedAt": None,   # 页面保存时带的版本号；None = 新增
     }
     rec.update(over)
     return rec

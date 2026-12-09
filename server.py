@@ -25,6 +25,7 @@ import urllib.request
 import webbrowser
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -51,6 +52,10 @@ WORK_MODES = {
     "remote": "Remote",
 }
 DEFAULT_WORK_MODE = "onsite"
+# 新增投递只能从这两个状态开始，后面的进度要靠编辑一步步推进
+NEW_STATUSES = ("wish", "applied")
+# 到了这些状态说明已经投出去了，投递日期应该有值（「想投」还没投，「已放弃」可能没投就放弃了）
+NOT_SENT = ("wish", "closed")
 # (页面里的字段名, 数据库列名)
 FIELDS = [
     ("company", "company"),
@@ -225,6 +230,51 @@ def migrate_status_check(conn: sqlite3.Connection) -> None:
         conn.execute("PRAGMA foreign_keys = ON")
 
 
+def repair_applied_dates(conn: sqlite3.Connection) -> int:
+    """修复旧版页面留下的数据：拖到「测评 / 面试 / 未通过…」时会把投递日期清空，
+    新增时「已投递」的状态记录记成录入当天而不是投递日期。
+
+    - 已经投出去的记录投递日期为空：用状态记录里最早的「已投递 / Review」日期补回；
+    - 有投递日期、但状态记录里没有「已投递」：在最前面补一条；
+    - 第一条「已投递」的日期和投递日期对不上：改成投递日期。
+    幂等，每次启动都跑一遍。返回改动的记录数。
+    """
+    with conn:
+        hist: dict[str, list] = {}
+        for h in conn.execute("SELECT id, application_id, status, changed_on FROM status_history ORDER BY id"):
+            hist.setdefault(h["application_id"], []).append((h["status"], h["changed_on"]))
+        fixed = 0
+        for row in conn.execute("SELECT id, status, applied_at, created_at FROM applications").fetchall():
+            rid, status, applied = row["id"], row["status"], row["applied_at"]
+            old = hist.get(rid, [])
+            entries = list(old)
+            if status not in NOT_SENT and not DAY_RE.match(applied or ""):
+                days = [at[:10] for st, at in entries if st in ("applied", "review")] \
+                    or [at[:10] for st, at in entries if st != "wish"] or [row["created_at"][:10]]
+                days = [d for d in days if DAY_RE.match(d)]
+                applied = min(days) if days else applied
+            if DAY_RE.match(applied or "") and status != "wish":
+                i = next((i for i, (st, _) in enumerate(entries) if st == "applied"), None)
+                if i is None:
+                    # 按时间顺序插进去；同一天的排在「想投」之后、其他状态之前
+                    j = next((j for j, (st, at) in enumerate(entries)
+                              if at[:10] > applied or (at[:10] == applied and st != "wish")), len(entries))
+                    entries.insert(j, ("applied", applied))
+                elif (entries[i][1] != applied
+                      and all(at[:10] <= applied for _, at in entries[:i])
+                      and all(at[:10] >= applied for _, at in entries[i + 1:])):
+                    entries[i] = ("applied", applied)
+            if applied != row["applied_at"] or entries != old:
+                conn.execute("UPDATE applications SET applied_at = ? WHERE id = ?", (applied, rid))
+                conn.execute("DELETE FROM status_history WHERE application_id = ?", (rid,))
+                conn.executemany(
+                    "INSERT INTO status_history (application_id, status, changed_on) VALUES (?, ?, ?)",
+                    [(rid, st, at) for st, at in entries],
+                )
+                fixed += 1
+    return fixed
+
+
 def init_db() -> None:
     is_new = not DB_PATH.exists()
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -234,6 +284,7 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         if is_new:
             upsert(conn, clean(SEED))
+        repair_applied_dates(conn)
 
 
 def clean(raw: object) -> dict:
@@ -291,6 +342,54 @@ def upsert(conn: sqlite3.Connection, rec: dict) -> None:
         "INSERT INTO profile_views (application_id, viewed_on) VALUES (?, ?)",
         [(rec["id"], v) for v in rec["views"]],
     )
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def next_version(prev: str) -> str:
+    """新的 updated_at：一般就是现在；时钟没走或者回拨时，比上一版晚 1 毫秒，保证每次保存都换版本号。"""
+    now = now_iso()
+    if now > prev:
+        return now
+    try:
+        t = datetime.fromisoformat(prev.replace("Z", "+00:00")) + timedelta(milliseconds=1)
+    except ValueError:
+        return prev + "~"   # 导入的怪格式，至少保证字符串变大
+    return t.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class Conflict(Exception):
+    def __init__(self, current: dict | None):
+        super().__init__("conflict")
+        self.current = current
+
+
+def save_edit(conn: sqlite3.Connection, rec: dict, base: str | None) -> dict:
+    """页面保存一条记录（乐观并发）。
+
+    base 是页面打开这条记录时看到的 updatedAt；新增时是 None。
+    库里的版本和 base 对不上（别的标签页先保存过、或者已经删掉）就抛 Conflict，不覆盖。
+    """
+    cur = get_one(conn, rec["id"])
+    if base is None:
+        if cur is not None:
+            raise Conflict(cur)
+        if rec["status"] not in NEW_STATUSES:
+            raise BadRequest("新增投递只能选「想投」或「已投递」。")
+        prev = ""
+    else:
+        if cur is None or cur["updatedAt"] != base:
+            raise Conflict(cur)
+        rec["createdAt"] = cur["createdAt"]
+        # 投递日期一旦有了就不会被清空（切到什么状态都一样）；要改只能改成别的日期
+        if not rec["appliedAt"] and cur["appliedAt"]:
+            rec["appliedAt"] = cur["appliedAt"]
+        prev = cur["updatedAt"]
+    rec["updatedAt"] = next_version(prev)
+    upsert(conn, rec)
+    return get_one(conn, rec["id"])
 
 
 def row_to_dict(row: sqlite3.Row, history: list[dict], views: list[str]) -> dict:
@@ -442,10 +541,19 @@ class Handler(BaseHTTPRequestHandler):
         data = self.read_json()
         if isinstance(data, dict):
             data["id"] = rid
+        if isinstance(data, dict) and "baseUpdatedAt" not in data:
+            # 旧版页面不带版本号，放行的话会覆盖别的标签页的修改
+            return self.send_json(428, {"error": "看板已更新，请刷新页面（Cmd+R / F5）后再保存。"})
+        base = data.get("baseUpdatedAt") if isinstance(data, dict) else None
+        if base is not None and not isinstance(base, str):
+            raise BadRequest("baseUpdatedAt 格式不对。")
         rec = clean(data)
-        with write_lock, db() as conn:
-            upsert(conn, rec)
-            saved = get_one(conn, rid)
+        try:
+            with write_lock, db() as conn:
+                saved = save_edit(conn, rec, base)
+        except Conflict as c:
+            msg = "这条记录已经在别的标签页删除了。" if c.current is None else "这条记录刚在别的标签页改过。"
+            return self.send_json(409, {"error": msg, "current": c.current})
         self.send_json(200, saved)
 
     def route_delete(self):

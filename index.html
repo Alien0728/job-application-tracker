@@ -486,7 +486,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   const lastChange = a => (a.history && a.history.length ? a.history[a.history.length - 1].at : null) || a.appliedAt || a.createdAt;
   const reached = (a, keys) => keys.includes(a.status) || (a.history || []).some(x => keys.includes(x.status));
   const isOpen = a => !['rejected', 'closed'].includes(a.status);
-  // 「已投递」和「Review」都保留投递日期，其他状态清空
+  // 「已投递 / Review」：等对方回音的状态（久无回音提醒、+1 查看按钮）
   const HAS_APPLIED = ['applied', 'review'];
   const viewsOf = a => (a && Array.isArray(a.views)) ? a.views : [];
   const lastActivity = a => { const v = viewsOf(a); const l = lastChange(a); return v.length && (!l || v[v.length - 1] > String(l).slice(0, 10)) ? v[v.length - 1] : l; };
@@ -745,55 +745,100 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Job-Tracker': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
     } catch { throw { offline: true }; }
     const data = await r.json().catch(() => null);
-    if (!r.ok) throw { msg: (data && data.error) || `服务返回 ${r.status}` };
+    if (!r.ok) throw { msg: (data && data.error) || `服务返回 ${r.status}`, status: r.status, data };
     return data;
   }
   const newId = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  async function write(id, body, mode = 'set') {
-    const cur = apps.find(a => a.id === id);
-    if (mode === 'update' && !cur) throw { msg: '这条记录已经不存在了。' };
-    const rec = mode === 'update' ? { ...cur, ...body, id } : { ...body, id };
-    const saved = await api('PUT', '/api/applications/' + encodeURIComponent(id), rec);
-    const i = apps.findIndex(a => a.id === id);
-    if (i < 0) apps.push(saved); else apps[i] = saved;
-    banner(''); render();
-  }
+  // 保存一条记录。base 是这次修改所依据的版本（记录的 updatedAt），新增时是 null；
+  // 服务器发现库里的版本已经变了（别的标签页先保存过）会回 409 和最新的记录，不会覆盖。
+  const put = (rec, base) => api('PUT', '/api/applications/' + encodeURIComponent(rec.id), { ...rec, baseUpdatedAt: base });
+  function store(saved) { const i = apps.findIndex(a => a.id === saved.id); if (i < 0) apps.push(saved); else apps[i] = saved; }
+  const dropLocal = id => { apps = apps.filter(a => a.id !== id); };
+  // 通知同一浏览器里的其他标签页：数据变了，重新读一次
+  const chan = typeof BroadcastChannel === 'function' ? new BroadcastChannel('job-tracker') : null;
+  const announce = () => { try { if (chan) chan.postMessage('changed'); } catch {} };
   async function remove(id) {
     await api('DELETE', '/api/applications/' + encodeURIComponent(id));
-    apps = apps.filter(a => a.id !== id); render();
+    dropLocal(id); render(); announce();
   }
   async function refresh() {
     apps = await api('GET', '/api/applications');
     loaded = true; banner(''); render();
+    if ($('dlg').open && editing && formBase) {
+      const now = apps.find(a => a.id === editing);
+      if (!now) $('formErr').textContent = '提示：这条记录已经在别的标签页删除了。';
+      else if (now.updatedAt !== formBase.updatedAt) $('formErr').textContent = '提示：这条记录刚在别的标签页改过，保存时会自动合并两边的修改。';
+    }
   }
   const OFFLINE_MSG = '连不上本地服务。请双击文件夹里的「启动求职看板.command」，然后在它打开的网址里使用看板。';
   const explain = e => (e && e.msg) || OFFLINE_MSG;
 
+  // ---------- 状态与投递日期 ----------
+  // 「想投」还没投，「已放弃」可能没投就放弃了；其他状态都说明已经投出去，应该有投递日期。
+  // 投递日期一旦有了，切到任何状态都不清空、不改写。
+  const NOT_SENT = ['wish', 'closed'];
+  const NEW_STAGES = ['wish', 'applied'];   // 新增投递只能从这两个状态开始
+  const lastDay = a => { const h = a.history || []; return h.length ? String(h[h.length - 1].at).slice(0, 10) : ''; };
+  // 把状态改成 status 时要一起改的内容：补投递日期（只补空的）+ 追加一条状态记录
+  function statusPatch(a, status) {
+    const patch = { status };
+    if (!NOT_SENT.includes(status) && !isDay(a.appliedAt)) patch.appliedAt = today();
+    const appliedAt = patch.appliedAt || a.appliedAt;
+    // 第一次「已投递」记在投递日期那天（补录以前投的也对得上），其余记今天
+    const first = status === 'applied' && !(a.history || []).some(x => x.status === 'applied');
+    const at = first && isDay(appliedAt) && appliedAt <= today() && appliedAt >= lastDay(a) ? appliedAt : today();
+    patch.history = [...(a.history || []), { status, at }];
+    return patch;
+  }
+
+  // 卡片上的快捷操作（拖动、+1 查看）：根据最新的记录算出要改什么；
+  // 别的标签页先改过就拿服务器回来的最新记录重算一次，不会把那边的修改冲掉。
+  async function mutate(id, fn) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const cur = apps.find(a => a.id === id);
+      if (!cur) throw { msg: '这条记录已经在别处删除了。' };
+      const patch = fn(cur);
+      if (!patch) { render(); return null; }
+      try {
+        const saved = await put({ ...cur, ...patch }, cur.updatedAt);
+        store(saved); banner(''); render(); announce();
+        return saved;
+      } catch (e) {
+        if (e.status !== 409) throw e;
+        if (e.data && e.data.current) store(e.data.current); else dropLocal(id);
+        render();
+      }
+    }
+    throw { msg: '别的标签页一直在改这条记录，请稍后再试。' };
+  }
+
   async function changeStatus(a, status) {
-    const now = new Date().toISOString();
-    const patch = { status, updatedAt: now, history: [...(a.history || []), { status, at: today() }] };
-    // 投递日期只属于「已投递 / Review」：拖进来时没日期就填今天，拖到其他状态就清空
-    if (HAS_APPLIED.includes(status)) { if (!isDay(a.appliedAt)) patch.appliedAt = today(); }
-    else patch.appliedAt = '';
-    // 进 Review 说明对方至少看过一次
-    if (status === 'review' && !viewsOf(a).length) patch.views = [today()];
-    try { await write(a.id, patch, 'update'); toast(`${a.company} → ${STAGE_NAME[status]}`); }
-    catch (e) { toast('没改成：' + explain(e)); }
+    try {
+      const saved = await mutate(a.id, cur => {
+        if (cur.status === status) return null;
+        const patch = statusPatch(cur, status);
+        // 进 Review 说明对方至少看过一次
+        if (status === 'review' && !viewsOf(cur).length) patch.views = [today()];
+        return patch;
+      });
+      if (saved) toast(`${saved.company} → ${STAGE_NAME[status]}`);
+    } catch (e) { toast('没改成：' + explain(e)); }
   }
 
   // 卡片上「+1 查看」：记今天一次；还在「已投递」的顺便转到 Review
   async function addView(a) {
-    const views = sortDays([...viewsOf(a), today()]);
-    const patch = { views, updatedAt: new Date().toISOString() };
-    if (a.status === 'applied') { patch.status = 'review'; patch.history = [...(a.history || []), { status: 'review', at: today() }]; }
-    try { await write(a.id, patch, 'update'); toast(`${a.company}：简历被查看第 ${views.length} 次` + (patch.status ? ' · 已转到 Review' : '')); }
-    catch (e) { toast('没记上：' + explain(e)); }
+    try {
+      const saved = await mutate(a.id, cur => ({ views: sortDays([...viewsOf(cur), today()]), ...(cur.status === 'applied' ? statusPatch(cur, 'review') : {}) }));
+      toast(`${saved.company}：简历被查看第 ${viewsOf(saved).length} 次` + (a.status === 'applied' && saved.status === 'review' ? ' · 已转到 Review' : ''));
+    } catch (e) { toast('没记上：' + explain(e)); }
   }
 
   // ---------- form ----------
   let editing = null;
+  let formBase = null;   // 打开编辑时这条记录的样子；保存时只提交相对它改过的字段
   let formStatus = 'applied';
-  let keptApplied = '';   // 切到其他状态清空前的投递日期，切回「已投递」时还原
+  let keptApplied = '';   // 新增时切到「想投」清空前的投递日期，切回「已投递」时还原
+  let autoDate = false;   // 编辑时切状态自动补的投递日期，切回「想投 / 已放弃」就撤回
   let formViews = [];
   let formMode = DEFAULT_MODE;
   let modeTouched = false;   // 手动选过方式后，就不再根据地点自动猜
@@ -807,11 +852,18 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const guess = /remote|远程|\bwfh\b/i.test(v) ? 'remote' : /hybrid|混合/i.test(v) ? 'hybrid' : null;
     if (guess && guess !== formMode) { formMode = guess; renderModePick(); }
   });
+  $('f-appliedAt').addEventListener('input', () => { autoDate = false; });
   let autoView = false;   // 选 Review 时自动补的那一次查看，切走就撤回
   function pickStatus(k) {
     const d = $('f-appliedAt');
-    if (HAS_APPLIED.includes(k)) { if (!d.value) d.value = keptApplied || today(); }
-    else { if (d.value) keptApplied = d.value; d.value = ''; }
+    if (!editing) {
+      // 新增：想投还没投，不填日期；已投递默认今天
+      if (k === 'applied') { if (!d.value) d.value = keptApplied || today(); }
+      else { if (d.value) keptApplied = d.value; d.value = ''; }
+    } else if (!NOT_SENT.includes(k)) {
+      // 编辑：投递日期只补空的，从不清空或改写
+      if (!d.value) { d.value = today(); autoDate = true; }
+    } else if (autoDate) { d.value = ''; autoDate = false; }
     if (k === 'review' && !formViews.length) { formViews = [today()]; autoView = true; }
     else if (k !== 'review' && autoView) { formViews = []; autoView = false; }
     formStatus = k; renderStatusPick(); renderViews();
@@ -827,57 +879,124 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const d = $('f-viewDate').value || today();
     if (!isDay(d)) return;
     formViews = sortDays([...formViews, d]); autoView = false;
-    if (formStatus === 'applied') pickStatus('review'); else renderViews();
+    if (editing && formStatus === 'applied') pickStatus('review'); else renderViews();
   });
   function renderStatusPick() {
-    $('statusPick').replaceChildren(...STAGES.map(s => h('button', { type: 'button', 'data-st': s.k, 'aria-pressed': String(formStatus === s.k),
+    const list = editing ? STAGES : STAGES.filter(s => NEW_STAGES.includes(s.k));
+    $('statusPick').replaceChildren(...list.map(s => h('button', { type: 'button', 'data-st': s.k, 'aria-pressed': String(formStatus === s.k), disabled: !canWrite,
       onclick: () => pickStatus(s.k) }, s.n)));
+  }
+  function renderTimeline(src) {
+    const hist = src.history || [];
+    $('historyBox').hidden = !hist.length;
+    $('timeline').replaceChildren(...hist.slice().reverse().map(x => h('li', { 'data-st': x.status }, h('span', { class: 'd', text: x.at }), h('span', { text: STAGE_NAME[x.status] || x.status }))));
   }
   function openForm(a) {
     editing = a ? a.id : null;
+    formBase = a ? JSON.parse(JSON.stringify(a)) : null;
     const src = a || {};
     $('dlgTitle').textContent = a ? '编辑投递' : '新增投递';
     formStatus = src.status || 'applied';
     for (const f of FIELDS) $('f-' + f).value = src[f] || '';
     if (!a) $('f-appliedAt').value = today();
-    keptApplied = $('f-appliedAt').value;
+    keptApplied = $('f-appliedAt').value; autoDate = false;
     formViews = sortDays(viewsOf(src)); autoView = false;
     formMode = modeOf(src); modeTouched = !!a; renderModePick();
     $('f-viewDate').value = today();
     renderStatusPick(); renderViews();
     syncUrlOpen();
-    const hist = src.history || [];
-    $('historyBox').hidden = !hist.length;
-    $('timeline').replaceChildren(...hist.slice().reverse().map(x => h('li', { 'data-st': x.status }, h('span', { class: 'd', text: x.at }), h('span', { text: STAGE_NAME[x.status] || x.status }))));
+    renderTimeline(src);
     const del = $('delBtn'); del.hidden = !a || !canWrite; del.classList.remove('armed'); del.textContent = '删除';
     $('formErr').textContent = '';
     for (const el of $('form').querySelectorAll('input, select, textarea')) el.disabled = !canWrite;
     $('saveBtn').hidden = !canWrite;
-    $('statusPick').querySelectorAll('button').forEach(b => b.disabled = !canWrite);
     $('viewAddBtn').hidden = !canWrite;
     const dlg = $('dlg');
     if (!dlg.open) dlg.showModal();
     // showModal 之后立刻同步聚焦，不用定时器：定时器晚到时会把正在打字的光标抢回「公司」
     if (!a) $('f-company').focus();
   }
-  function closeForm() { $('dlg').close(); editing = null; }
+  function closeForm() { $('dlg').close(); editing = null; formBase = null; }
+
+  // ---------- 保存编辑：只提交改过的字段，和别的标签页的修改合并 ----------
+  const FORM_KEYS = [...FIELDS, 'status', 'workMode'];
+  const KEY_LABEL = { status: '状态', workMode: '工作方式' };
+  const labelOf = k => KEY_LABEL[k] || (document.querySelector(`label[for="f-${k}"]`) || {}).textContent || k;
+  const differs = (k, x, y) => k === 'views' ? sortDays(x || []).join() !== sortDays(y || []).join() : String(x ?? '') !== String(y ?? '');
+  // 这个字段我改过吗？把投递日期清空不算修改（投递日期不会被清空）
+  const edited = (k, mine, base) => !(k === 'appliedAt' && !mine.appliedAt) && differs(k, mine[k], base[k]);
+  // 查看日期按「次」合并：我加的加上，我删的删掉，别人加的保留
+  function mergeViews(baseV, mineV, curV) {
+    const out = [...(curV || [])];
+    const left = [...(mineV || [])];
+    for (const d of baseV || []) { const i = left.indexOf(d); if (i >= 0) left.splice(i, 1); else { const j = out.indexOf(d); if (j >= 0) out.splice(j, 1); } }
+    return sortDays([...out, ...left]);
+  }
+  function applyEdits(cur, mine, base) {
+    const rec = { ...cur };
+    for (const k of FORM_KEYS) if (edited(k, mine, base)) rec[k] = mine[k];
+    rec.views = differs('views', mine.views, base.views) ? mergeViews(base.views, mine.views, viewsOf(cur)) : viewsOf(cur);
+    if (rec.status !== cur.status) Object.assign(rec, statusPatch({ ...cur, appliedAt: rec.appliedAt }, rec.status));
+    if (!NOT_SENT.includes(rec.status) && !isDay(rec.appliedAt)) rec.appliedAt = today();
+    return rec;
+  }
+  function formValues() {
+    const v = Object.fromEntries(FIELDS.map(f => [f, $('f-' + f).value.trim()]));
+    if (v.url && !/^https?:\/\//i.test(v.url)) v.url = 'https://' + v.url;
+    return { ...v, status: formStatus, workMode: formMode, views: [...formViews] };
+  }
+  const short = s => { s = String(s || '（空）'); return s.length > 24 ? s.slice(0, 24) + '…' : s; };
+  const shown = (k, v) => k === 'status' ? STAGE_NAME[v] : k === 'workMode' ? MODE_NAME[v] : v;
+  async function saveEdit(mine) {
+    let cur = formBase;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return { saved: await put(applyEdits(cur, mine, formBase), cur.updatedAt), merged: attempt > 0 };
+      } catch (e) {
+        if (e.status !== 409) throw e;
+        const now = e.data && e.data.current;
+        if (!now) { dropLocal(formBase.id); render(); throw { msg: '这条记录已经在别的标签页删除了，你的修改没有保存。' }; }
+        store(now); render();
+        // 两边改了同一个字段、改成的值又不一样：不替用户做决定，让他看一眼再保存
+        const clash = FORM_KEYS.filter(k => edited(k, mine, formBase) && differs(k, now[k], formBase[k]) && differs(k, now[k], mine[k]));
+        if (clash.length) {
+          adoptLatest(mine, now);
+          throw { msg: '别的标签页也改了：' + clash.map(k => `${labelOf(k)}（那边是「${short(shown(k, now[k]))}」）`).join('、') + '。现在显示的是你填的，确认后再点一次保存。' };
+        }
+        cur = now;
+      }
+    }
+    throw { msg: '别的标签页一直在改这条记录，请稍后再试。' };
+  }
+  // 冲突后：我没改的字段换成最新值，我改过的保持不动；以后以最新版本为准
+  function adoptLatest(mine, now) {
+    for (const f of FIELDS) if (!edited(f, mine, formBase)) $('f-' + f).value = now[f] || '';
+    if (!edited('status', mine, formBase)) formStatus = now.status;
+    if (!edited('workMode', mine, formBase)) formMode = modeOf(now);
+    formViews = differs('views', mine.views, formBase.views) ? mergeViews(formBase.views, mine.views, viewsOf(now)) : sortDays(viewsOf(now));
+    formBase = JSON.parse(JSON.stringify(now));
+    autoDate = false; autoView = false;
+    renderStatusPick(); renderModePick(); renderViews(); renderTimeline(now); syncUrlOpen();
+  }
 
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
     if (!canWrite) return;
-    const v = Object.fromEntries(FIELDS.map(f => [f, $('f-' + f).value.trim()]));
-    if (!v.company || !v.role) { $('formErr').textContent = '公司和职位必须填写。'; (v.company ? $('f-role') : $('f-company')).focus(); return; }
-    if (v.url && !/^https?:\/\//i.test(v.url)) v.url = 'https://' + v.url;
-    if (HAS_APPLIED.includes(formStatus) && !v.appliedAt) v.appliedAt = today();
-    const prev = editing ? apps.find(x => x.id === editing) : null;
-    const now = new Date().toISOString();
-    const history = [...((prev && prev.history) || [])];
-    if (!prev || prev.status !== formStatus) history.push({ status: formStatus, at: today() });
-    const body = { ...v, status: formStatus, workMode: formMode, history, views: formViews, createdAt: (prev && prev.createdAt) || now, updatedAt: now };
-    const id = editing || newId();
+    const mine = formValues();
+    if (!mine.company || !mine.role) { $('formErr').textContent = '公司和职位必须填写。'; (mine.company ? $('f-role') : $('f-company')).focus(); return; }
     $('saveBtn').disabled = true;
-    try { await write(id, body, 'set'); closeForm(); toast(prev ? '已保存' : `已添加：${v.company}`); }
-    catch (err) { $('formErr').textContent = '没保存成功：' + explain(err); }
+    try {
+      if (editing) {
+        const { saved, merged } = await saveEdit(mine);
+        store(saved); closeForm(); toast(merged ? '已保存（同时保留了别的标签页的修改）' : '已保存');
+      } else {
+        if (mine.status === 'applied' && !mine.appliedAt) mine.appliedAt = today();
+        const now = new Date().toISOString();
+        const rec = { id: newId(), ...mine, ...statusPatch({ history: [], appliedAt: mine.appliedAt }, mine.status), createdAt: now, updatedAt: now };
+        store(await put(rec, null)); closeForm(); toast(`已添加：${mine.company}`);
+      }
+      banner(''); render(); announce();
+    } catch (err) { $('formErr').textContent = '没保存成功：' + explain(err); }
     finally { $('saveBtn').disabled = false; }
   });
   $('delBtn').addEventListener('click', async () => {
@@ -942,13 +1061,15 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       const list = Array.isArray(data) ? data : data.applications;
       if (!Array.isArray(list)) throw new Error('format');
       const res = await api('POST', '/api/import', { applications: list });
-      await refresh();
+      await refresh(); announce();
       toast(`导入完成：新增 ${res.added} 条，更新 ${res.updated} 条` + (res.skipped ? `，跳过 ${res.skipped} 条` : ''));
     } catch (err) { toast(err && (err.msg || err.offline) ? '导入失败：' + explain(err) : '导入失败：请选择本看板导出的 .json 备份文件。'); }
   });
 
   // 切回这个页面时重新读取（比如在别的标签页或 SQL 工具里改过）
   window.addEventListener('focus', () => { if (loaded && !$('dlg').open) refresh().catch(() => {}); });
+  // 别的标签页保存后马上同步（不用等切回来）
+  if (chan) chan.onmessage = () => { if (loaded) refresh().catch(() => {}); };
 
   // ---------- boot ----------
   async function boot() {
