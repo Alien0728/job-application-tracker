@@ -23,6 +23,8 @@ import sys
 import threading
 import urllib.request
 import webbrowser
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -170,6 +172,17 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+@contextmanager
+def db() -> Iterator[sqlite3.Connection]:
+    """打开连接，成功就提交、出错就回滚，最后一定关闭（sqlite3 自带的 with 只提交不关闭）。"""
+    conn = connect()
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
 def migrate_work_mode(conn: sqlite3.Connection) -> None:
     """旧库没有 work_mode 列时补上，并按地点里写的 Remote / Hybrid 猜一次。"""
     cols = [r["name"] for r in conn.execute("PRAGMA table_info(applications)")]
@@ -215,7 +228,7 @@ def migrate_status_check(conn: sqlite3.Connection) -> None:
 def init_db() -> None:
     is_new = not DB_PATH.exists()
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with connect() as conn:
+    with db() as conn:
         migrate_work_mode(conn)
         migrate_status_check(conn)
         conn.executescript(SCHEMA)
@@ -245,7 +258,10 @@ def clean(raw: object) -> dict:
         raise BadRequest("缺少创建时间。")
     rec["updatedAt"] = rec["updatedAt"] or rec["createdAt"]
     history = []
-    for h in raw.get("history") or []:
+    raw_history = raw.get("history") or []
+    if not isinstance(raw_history, list):
+        raise BadRequest("状态记录格式不对。")
+    for h in raw_history:
         if isinstance(h, dict) and h.get("status") in STATUSES and h.get("at"):
             history.append({"status": h["status"], "at": str(h["at"])[:32]})
     rec["history"] = history
@@ -343,13 +359,18 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get("X-Job-Tracker") == "1"
 
     def read_json(self):
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise BadRequest("Content-Length 不合法。") from None
+        if length < 0:
+            raise BadRequest("Content-Length 不合法。")
         if length > 5 * 1024 * 1024:
             raise BadRequest("内容太大。")
         try:
             return json.loads(self.rfile.read(length) or b"null")
-        except json.JSONDecodeError:
-            raise BadRequest("内容不是合法的 JSON。")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise BadRequest("内容不是合法的 JSON。") from None
 
     def app_id(self) -> str | None:
         path = urlparse(self.path).path
@@ -368,8 +389,31 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    # ---- routes ----
+    def safely(self, route) -> None:
+        """出了没料到的错也回一个 JSON，而不是直接断开连接。"""
+        try:
+            route()
+        except BadRequest as e:
+            self.send_json(400, {"error": str(e)})
+        except Exception as e:
+            sys.stderr.write(f"[job-tracker] {self.command} {self.path} 出错：{e!r}\n")
+            with suppress(OSError):  # 浏览器已经断开就算了
+                self.send_json(500, {"error": "服务出错了，请看启动窗口里的报错。"})
+
     def do_GET(self):
+        self.safely(self.route_get)
+
+    def do_PUT(self):
+        self.safely(self.route_put)
+
+    def do_DELETE(self):
+        self.safely(self.route_delete)
+
+    def do_POST(self):
+        self.safely(self.route_post)
+
+    # ---- routes ----
+    def route_get(self):
         if not self.guard(False):
             return
         path = urlparse(self.path).path
@@ -382,71 +426,65 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif path == "/api/applications":
-            with connect() as conn:
+            with db() as conn:
                 self.send_json(200, list_all(conn))
         elif path == "/api/info":
             self.send_json(200, {"app": "job-tracker", "dbPath": str(DB_PATH)})
         else:
             self.send_json(404, {"error": "找不到这个地址。"})
 
-    def do_PUT(self):
+    def route_put(self):
         if not self.guard(True):
             return
         rid = self.app_id()
         if not rid:
             return self.send_json(404, {"error": "找不到这个地址。"})
-        try:
-            data = self.read_json()
-            if isinstance(data, dict):
-                data["id"] = rid
-            rec = clean(data)
-            with write_lock, connect() as conn:
-                upsert(conn, rec)
-                saved = get_one(conn, rid)
-            self.send_json(200, saved)
-        except BadRequest as e:
-            self.send_json(400, {"error": str(e)})
+        data = self.read_json()
+        if isinstance(data, dict):
+            data["id"] = rid
+        rec = clean(data)
+        with write_lock, db() as conn:
+            upsert(conn, rec)
+            saved = get_one(conn, rid)
+        self.send_json(200, saved)
 
-    def do_DELETE(self):
+    def route_delete(self):
         if not self.guard(True):
             return
         rid = self.app_id()
         if not rid:
             return self.send_json(404, {"error": "找不到这个地址。"})
-        with write_lock, connect() as conn:
+        with write_lock, db() as conn:
             conn.execute("DELETE FROM applications WHERE id = ?", (rid,))
         self.send_json(200, {"ok": True})
 
-    def do_POST(self):
+    def route_post(self):
         if not self.guard(True):
             return
         if urlparse(self.path).path != "/api/import":
             return self.send_json(404, {"error": "找不到这个地址。"})
-        try:
-            data = self.read_json()
-            items = data if isinstance(data, list) else (data or {}).get("applications")
-            if not isinstance(items, list):
-                raise BadRequest("请选择本看板导出的 .json 备份文件。")
-            added = updated = skipped = 0
-            with write_lock, connect() as conn:
-                for raw in items:
-                    try:
-                        rec = clean(raw)
-                    except BadRequest:
-                        skipped += 1
-                        continue
-                    cur = conn.execute("SELECT updated_at FROM applications WHERE id = ?", (rec["id"],)).fetchone()
-                    if cur is None:
-                        upsert(conn, rec)
-                        added += 1
-                    elif rec["updatedAt"] >= cur["updated_at"]:
-                        upsert(conn, rec)
-                        updated += 1
-                    else:
-                        skipped += 1
-            self.send_json(200, {"added": added, "updated": updated, "skipped": skipped})
-        except BadRequest as e:
-            self.send_json(400, {"error": str(e)})
+        data = self.read_json()
+        items = data if isinstance(data, list) else data.get("applications") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise BadRequest("请选择本看板导出的 .json 备份文件。")
+        added = updated = skipped = 0
+        with write_lock, db() as conn:
+            for raw in items:
+                try:
+                    rec = clean(raw)
+                except BadRequest:
+                    skipped += 1
+                    continue
+                cur = conn.execute("SELECT updated_at FROM applications WHERE id = ?", (rec["id"],)).fetchone()
+                if cur is None:
+                    upsert(conn, rec)
+                    added += 1
+                elif rec["updatedAt"] >= cur["updated_at"]:
+                    upsert(conn, rec)
+                    updated += 1
+                else:
+                    skipped += 1
+        self.send_json(200, {"added": added, "updated": updated, "skipped": skipped})
 
 
 def already_running(port: int) -> bool:

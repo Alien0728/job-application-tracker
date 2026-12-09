@@ -1,0 +1,12 @@
+# 换行符固定下来：Windows 批处理必须是 CRLF，macOS 启动脚本和 Python 用 LF
+*.bat      text eol=crlf
+*.command  text eol=lf
+*.py       text eol=lf
+
+# 发版 zip（git archive）里不放开发用的文件
+/.github            export-ignore
+/tests              export-ignore
+/.gitattributes     export-ignore
+/.gitignore         export-ignore
+/ruff.toml          export-ignore
+/requirements-dev.txt export-ignore

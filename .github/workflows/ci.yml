@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:   # 发版流程先调用这里，全部通过才打包
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Ruff
+        run: |
+          pip install "$(grep '^ruff==' requirements-dev.txt)"
+          ruff check --output-format=github .
+      - name: 页面脚本语法检查
+        run: |
+          python - <<'PY'
+          import re, pathlib
+          html = pathlib.Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+          assert scripts, "index.html 里没找到 <script>"
+          pathlib.Path("page.js").write_text("\n".join(scripts), encoding="utf-8")
+          PY
+          node --check page.js
+      - name: 数据库文件不能进仓库
+        run: |
+          tracked="$(git ls-files '*.db' '*.sqlite' '*.sqlite3' '*.db-journal' '*.db-wal')"
+          if [ -n "$tracked" ]; then
+            echo "::error::这些数据库文件被提交了：$tracked"
+            exit 1
+          fi
+
+  test:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,  python: "3.9" }    # 最低支持版本（macOS 命令行工具自带的就是 3.9）
+          - { os: ubuntu-latest,  python: "3.13" }
+          - { os: macos-latest,   python: "3.13" }
+          - { os: windows-latest, python: "3.13" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: 单元测试 + 接口测试
+        env:
+          PYTHONWARNINGS: error::ResourceWarning
+          PYTHONIOENCODING: utf-8
+        run: python -m unittest discover -s tests -v
+
+  e2e:
+    name: Browser test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: 安装 Playwright + Chromium
+        run: |
+          pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: 浏览器测试
+        run: python -m unittest discover -s tests -p "test_e2e.py" -v

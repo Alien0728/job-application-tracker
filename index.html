@@ -656,8 +656,6 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
         h('button', { class: 'btn', type: 'button', text: '清除筛选', onclick: clearFilter })));
       return;
     }
-    $('viewBoard').setAttribute('aria-pressed', String(view === 'board'));
-    $('viewList').setAttribute('aria-pressed', String(view === 'list'));
     if (view === 'board') {
       const cols = filter.stage ? COLUMNS.filter(c => c.ks.includes(filter.stage)).map(c => ({ ...c, n: STAGE_NAME[filter.stage], st: filter.stage })) : COLUMNS;
       box.replaceChildren(h('div', { class: 'board-scroll' }, h('div', { class: 'board' + (filter.stage ? ' single' : '') }, ...cols.map(col => columnFor(col, list)))));
@@ -923,7 +921,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   }
   $('exportBtn').addEventListener('click', () => {
     const cols = [['company', '公司'], ['role', '职位'], ['status', '状态'], ['location', '地点'], ['workMode', '工作方式'], ['channel', '渠道'], ['salary', '薪资'], ['appliedAt', '投递日期'], ['views', '被查看次数'], ['resume', '简历'], ['contact', '联系人'], ['nextStep', '下一步'], ['nextDate', '下一步日期'], ['url', '链接'], ['notes', '备注']];
-    const esc = s => { s = String(s ?? ''); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    // 以 = + - @ 开头的单元格 Excel 会当公式执行，前面加 ' 当成纯文本
+    const esc = s => { s = String(s ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const lines = [cols.map(c => c[1]).join(',')].concat([...apps].sort(byUpdated).map(a => cols.map(([k]) => esc(k === 'status' ? STAGE_NAME[a.status] : k === 'workMode' ? MODE_NAME[modeOf(a)] : k === 'views' ? viewsOf(a).length : a[k])).join(',')));
     saveFile(`求职投递-${today()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   });

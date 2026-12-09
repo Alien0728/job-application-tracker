@@ -1,5 +1,7 @@
 # 求职投递看板 · Job Application Tracker
 
+[![CI](https://github.com/Alien0728/job-application-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Alien0728/job-application-tracker/actions/workflows/ci.yml)
+
 A small local job-application tracker: a Kanban board for every application, from "want to apply" to offer. It runs on your own machine, stores everything in one SQLite file, and needs nothing but Python 3 (standard library only, no `pip install`).
 
 The interface is in Chinese. A detailed Chinese guide is in [使用说明.md](使用说明.md).
@@ -18,6 +20,8 @@ The interface is in Chinese. A detailed Chinese guide is in [使用说明.md](�
 - **Export / backup:** CSV export (opens in Excel), JSON backup and import (merges by last-updated time).
 
 ## Quick start
+
+Download the latest zip from [Releases](https://github.com/Alien0728/job-application-tracker/releases) (or clone the repo) and unzip it anywhere.
 
 | | |
 |---|---|
@@ -86,3 +90,31 @@ index.html              The whole front end: one file, plain JavaScript, no buil
 Write requests must send the header `X-Job-Tracker: 1`.
 
 When the server starts with an older database, it migrates the schema automatically (for example, adding the Review status or the `work_mode` column).
+
+## Development
+
+```
+tests/test_server.py    Unit + API tests (standard library only)
+tests/test_e2e.py       Browser tests with Playwright; skipped if Playwright isn't installed
+```
+
+```bash
+python3 -m unittest discover -s tests -v             # no dependencies needed
+pip install -r requirements-dev.txt                  # ruff + Playwright, for lint and browser tests
+python -m playwright install chromium
+ruff check .
+```
+
+### CI / CD
+
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request:
+  - **Lint:** `ruff check`, a syntax check of the page's JavaScript, and a guard that fails if a database file is ever committed.
+  - **Test:** the unit and API tests on Ubuntu (Python 3.9 and 3.13), macOS and Windows.
+  - **Browser test:** Playwright + Chromium drives the real page: add an application, +1 a view, sort and filter.
+- **Release** (`.github/workflows/release.yml`) runs when you push a version tag. It reruns the full CI, then builds a zip with only the files needed to run the board (no tests, no database) and publishes it as a GitHub Release:
+
+  ```bash
+  git tag v1.0.0
+  git push origin v1.0.0
+  ```
+- **Dependabot** opens monthly pull requests to update the GitHub Actions and the dev tools.

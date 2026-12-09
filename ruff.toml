@@ -1,0 +1,6 @@
+# Lint 配置（CI 里跑 ruff check）。只是检查，不改代码风格。
+target-version = "py39"   # macOS 命令行工具自带的 python3 是 3.9
+line-length = 140
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "SIM"]

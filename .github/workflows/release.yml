@@ -1,0 +1,40 @@
+name: Release
+
+# 推一个版本 tag（例如 v1.0.0）就会：先跑完整 CI → 打包 zip → 建 GitHub Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish release
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: 打包
+        run: |
+          name="job-application-tracker-${GITHUB_REF_NAME}"
+          # git archive 会去掉 .gitattributes 里标了 export-ignore 的开发文件，并保留启动脚本的可执行权限
+          git archive --format=zip --prefix="job-application-tracker/" -o "${name}.zip" HEAD
+          unzip -l "${name}.zip"
+          if unzip -l "${name}.zip" | grep -E '\.(db|sqlite3?)$'; then
+            echo "::error::压缩包里不能有数据库文件"; exit 1
+          fi
+          echo "ZIP=${name}.zip" >> "$GITHUB_ENV"
+      - name: 建 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$ZIP" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag
