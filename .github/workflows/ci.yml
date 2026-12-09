@@ -84,3 +84,12 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: 浏览器测试
         run: python -m unittest discover -s tests -p "test_e2e.py" -v
+        env:
+          E2E_TRACE: "1"
+      - name: 失败时上传 Playwright trace
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: tests/artifacts/
+          retention-days: 14

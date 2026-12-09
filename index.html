@@ -857,7 +857,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     $('viewAddBtn').hidden = !canWrite;
     const dlg = $('dlg');
     if (!dlg.open) dlg.showModal();
-    if (!a) setTimeout(() => $('f-company').focus(), 30);
+    // showModal 之后立刻同步聚焦，不用定时器：定时器晚到时会把正在打字的光标抢回「公司」
+    if (!a) $('f-company').focus();
   }
   function closeForm() { $('dlg').close(); editing = null; }
 

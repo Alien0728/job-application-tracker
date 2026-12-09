@@ -5,9 +5,14 @@
 """
 from __future__ import annotations
 
+import os
+import re
 import unittest
 
-from helpers import call, running_server, temp_db
+from helpers import ROOT, call, running_server, temp_db
+
+# 设了 E2E_TRACE=1（CI 里会设）就给每个测试录 Playwright trace，失败时作为 artifact 上传
+TRACE_DIR = ROOT / "tests" / "artifacts" if os.environ.get("E2E_TRACE") else None
 
 try:
     from playwright.sync_api import expect, sync_playwright
@@ -32,7 +37,10 @@ class BoardE2ETest(unittest.TestCase):
         self._db.__enter__()
         self._srv = running_server()
         self.port = self._srv.__enter__()
-        self.page = self.browser.new_page(viewport={"width": 1600, "height": 1000})
+        self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000})
+        if TRACE_DIR:
+            self.context.tracing.start(screenshots=True, snapshots=True)
+        self.page = self.context.new_page()
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
@@ -43,7 +51,10 @@ class BoardE2ETest(unittest.TestCase):
         expect(self.page.locator(".card").first).to_be_visible()
 
     def tearDown(self):
-        self.page.close()
+        if TRACE_DIR:
+            TRACE_DIR.mkdir(parents=True, exist_ok=True)
+            self.context.tracing.stop(path=str(TRACE_DIR / (re.sub(r"\W+", "_", self.id()) + ".zip")))
+        self.context.close()
         self._srv.__exit__(None, None, None)
         self._db.__exit__(None, None, None)
         self.assertEqual([e for e in self.errors if "net::ERR_FAILED" not in e], [], "页面不应有 JS 报错")
@@ -62,10 +73,11 @@ class BoardE2ETest(unittest.TestCase):
     def test_add_application_guesses_work_mode(self):
         page = self.page
         page.click("#addBtn")
+        expect(page.locator("#f-company")).to_be_focused()
         expect(page.locator("#modePick [aria-pressed=true]")).to_have_text("On-site")
-        page.fill("#f-company", "Playwright Pte Ltd")
-        page.fill("#f-role", "QA Engineer")
-        page.fill("#f-location", "Penang (Hybrid)")
+        for field, value in (("#f-company", "Playwright Pte Ltd"), ("#f-role", "QA Engineer"), ("#f-location", "Penang (Hybrid)")):
+            page.fill(field, value)
+            expect(page.locator(field)).to_have_value(value)
         expect(page.locator("#modePick [aria-pressed=true]")).to_have_text("Hybrid")
         page.click("#saveBtn")
         card = page.locator('section.col[data-st="applied"] .card', has_text="Playwright Pte Ltd")

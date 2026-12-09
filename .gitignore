@@ -10,5 +10,6 @@
 求职投递-*.csv
 
 __pycache__/
+tests/artifacts/
 *.pyc
 .DS_Store
