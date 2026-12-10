@@ -37,7 +37,8 @@ class BoardE2ETest(unittest.TestCase):
         self._db.__enter__()
         self._srv = running_server()
         self.port = self._srv.__enter__()
-        self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000})
+        # 默认测中文界面；英文界面有单独的测试
+        self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000}, locale="zh-CN")
         if TRACE_DIR:
             self.context.tracing.start(screenshots=True, snapshots=True)
         self.page = self.context.new_page()
@@ -277,7 +278,7 @@ class BoardE2ETest(unittest.TestCase):
         expect(page.locator("#dlg")).to_be_hidden()
 
     def test_phone_layout_fits_and_list_starts_on_first_screen(self):
-        ctx = self.browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        ctx = self.browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="zh-CN")
         try:
             page = ctx.new_page()
             page.route("https://fonts.googleapis.com/**", lambda r: r.abort())
@@ -453,6 +454,59 @@ class BoardE2ETest(unittest.TestCase):
         expect(page.locator(".card", has_text="Contract Co").locator(".type-tag")).to_have_count(0)
         saved = self.api_apps()["Contract Co"]
         self.assertEqual((saved["jobType"], saved["contractMonths"]), ("fulltime", None))
+
+    def test_english_interface(self):
+        """切到英文：界面文字、阶段名、卡片标签、表头、服务器的错误提示都换成英文；选择会记住。"""
+        page = self.page
+        page.click("#langBtn")
+        expect(page.locator("h1")).to_have_text("Job Application Tracker")
+        expect(page.locator("html")).to_have_attribute("lang", "en")
+        self.assertEqual(page.title(), "Job Application Tracker")
+        expect(page.locator("#langBtn")).to_have_text("中文")
+        expect(page.locator('section.col[data-st="review"] .col-head .name')).to_have_text("Review")
+        expect(page.locator('section.col[data-st="wish"] .col-head .name')).to_have_text("Wishlist")
+        card = page.locator(".card", has_text="示例科技")
+        expect(card.locator(".type-tag")).to_have_text("Contract · 12 months")
+        expect(card.locator(".views-tag")).to_have_text("Viewed 2×")
+        expect(page.locator("#addBtn")).to_have_text("+ Add application")
+
+        page.reload()   # 记住选择
+        expect(page.locator("h1")).to_have_text("Job Application Tracker")
+        page.click("#viewList")
+        expect(page.locator('th[data-k="createdAt"]')).to_contain_text("Created")
+
+        # 表单：标签、状态按钮、校验提示都是英文；存进去的值和中文界面一样
+        page.click("#addBtn")
+        expect(page.locator("#dlgTitle")).to_have_text("Add application")
+        expect(page.locator("#statusPick button")).to_have_text(["Wishlist", "Applied"])
+        page.click("#saveBtn")
+        expect(page.locator("#formErr")).to_have_text("Company and role are required.")
+        page.fill("#f-company", "English Co")
+        page.fill("#f-role", "Dev")
+        page.select_option("#f-resume", label="English resume")
+        page.click('#typePick button:has-text("Contract")')
+        page.fill("#f-contractMonths", "1")
+        self.save()
+        expect(page.locator("#toast")).to_have_text("Added: English Co")
+        saved = self.api_apps()["English Co"]
+        self.assertEqual((saved["resume"], saved["contractMonths"]), ("英文简历", 1))
+        expect(page.locator("tbody tr", has_text="English Co")).to_contain_text("Contract · 1 month")
+
+        # 切回中文
+        page.click("#langBtn")
+        expect(page.locator("h1")).to_have_text("求职投递看板")
+        expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
+
+    def test_language_follows_browser_on_first_visit(self):
+        for locale, title in (("en-US", "Job Application Tracker"), ("zh-TW", "求职投递看板")):
+            with self.subTest(locale=locale):
+                ctx = self.browser.new_context(locale=locale)
+                try:
+                    page = ctx.new_page()
+                    page.goto(f"http://127.0.0.1:{self.port}/")
+                    expect(page.locator("h1")).to_have_text(title)
+                finally:
+                    ctx.close()
 
     def test_filter_by_work_mode(self):
         page = self.page

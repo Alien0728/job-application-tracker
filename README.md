@@ -4,7 +4,7 @@
 
 A small local job-application tracker: a Kanban board for every application, from "want to apply" to offer. It runs on your own machine, stores everything in one SQLite file, and needs nothing but Python 3 (standard library only, no `pip install`).
 
-The interface is in Chinese. A detailed Chinese guide is in [使用说明.md](使用说明.md).
+The interface is in Chinese and English: switch with the 中文 / EN button in the header. The first visit follows your browser's language, and the choice is remembered. A detailed Chinese guide is in [使用说明.md](使用说明.md).
 
 ## Features
 
@@ -18,6 +18,7 @@ The interface is in Chinese. A detailed Chinese guide is in [使用说明.md](�
 - **Job type:** Full-time (default) or Contract. A contract can record its length in months (1–120, optional), shown on the card as e.g. "Contract · 6 个月". Filter and sort by it.
 - **Sortable list view:** click a column header to sort ascending, again for descending, a third time to go back to most-recently-updated first. Empty values always sort last, and the choice is remembered.
 - Search, filter by stage, city, work mode or job type, light and dark themes.
+- **Chinese / English interface.** Switching language changes only what is shown: stored values (statuses, resume choice and so on) stay the same, and CSV export uses the current language. The server's error messages follow the page's language too (`X-Job-Tracker-Lang: en` header; errors also carry a `code`).
 - **Export / backup:** under 数据与备份 in the header: CSV export (opens in Excel), JSON backup and import (merges by last-updated time; re-importing an unchanged backup changes nothing). A dot on the button reminds you when you haven't backed up for 14 days.
 
 ## Quick start
