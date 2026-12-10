@@ -295,6 +295,7 @@ class BoardE2ETest(unittest.TestCase):
         card = review.locator(".card", has_text="示例科技")
         expect(card).to_be_visible()
         expect(card.locator(".mode-tag")).to_have_text("Remote")
+        expect(card.locator(".type-tag")).to_have_text("Contract · 12 个月")
         expect(card.locator(".views-tag")).to_have_text("被查看 2 次")
 
     def test_add_application_guesses_work_mode(self):
@@ -387,6 +388,42 @@ class BoardE2ETest(unittest.TestCase):
         for _ in range(3):
             header.click()
         self.assertEqual(companies(), order)
+
+    def test_contract_with_months(self):
+        page = self.page
+        page.click("#addBtn")
+        expect(page.locator("#typePick [aria-pressed=true]")).to_have_text("Full-time")
+        expect(page.locator("#f-contractMonths")).to_be_hidden()
+        page.fill("#f-company", "Contract Co")
+        page.fill("#f-role", "Frontend Developer")
+        page.click('#typePick button:has-text("Contract")')
+        expect(page.locator("#f-contractMonths")).to_be_focused()
+        page.fill("#f-contractMonths", "0")
+        page.click("#saveBtn")
+        expect(page.locator("#formErr")).to_contain_text("合同月数")
+        page.fill("#f-contractMonths", "6")
+        self.save()
+        card = page.locator(".card", has_text="Contract Co")
+        expect(card.locator(".type-tag")).to_have_text("Contract · 6 个月")
+        saved = self.api_apps()["Contract Co"]
+        self.assertEqual((saved["jobType"], saved["contractMonths"]), ("contract", 6))
+
+        # 筛选：示例记录也是 Contract，新加的一条是 Contract，所以全职是 0 条
+        page.select_option("#typeFilter", "fulltime")
+        expect(page.locator(".card")).to_have_count(0)
+        page.select_option("#typeFilter", "contract")
+        expect(page.locator(".card")).to_have_count(2)
+        page.select_option("#typeFilter", "")
+
+        # 改回全职：月数输入框收起，保存后月数清空、卡片不再有类型标签
+        self.open_card("Contract Co")
+        expect(page.locator("#f-contractMonths")).to_have_value("6")
+        page.click('#typePick button:has-text("Full-time")')
+        expect(page.locator("#f-contractMonths")).to_be_hidden()
+        self.save()
+        expect(page.locator(".card", has_text="Contract Co").locator(".type-tag")).to_have_count(0)
+        saved = self.api_apps()["Contract Co"]
+        self.assertEqual((saved["jobType"], saved["contractMonths"]), ("fulltime", None))
 
     def test_filter_by_work_mode(self):
         page = self.page

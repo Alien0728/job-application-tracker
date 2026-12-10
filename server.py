@@ -52,6 +52,12 @@ WORK_MODES = {
     "remote": "Remote",
 }
 DEFAULT_WORK_MODE = "onsite"
+JOB_TYPES = {
+    "fulltime": "Full-time",
+    "contract": "Contract",
+}
+DEFAULT_JOB_TYPE = "fulltime"
+MAX_CONTRACT_MONTHS = 120
 # 新增投递只能从这两个状态开始，后面的进度要靠编辑一步步推进
 NEW_STATUSES = ("wish", "applied")
 # 到了这些状态说明已经投出去了，投递日期应该有值（「想投」还没投，「已放弃」可能没投就放弃了）
@@ -74,6 +80,8 @@ FIELDS = [
     ("createdAt", "created_at"),
     ("updatedAt", "updated_at"),
     ("workMode", "work_mode"),
+    ("jobType", "job_type"),
+    ("contractMonths", "contract_months"),
 ]
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_VIEWS = 1000
@@ -85,6 +93,13 @@ _status_case = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in STATUSES.items())
 _mode_list = ", ".join(f"'{k}'" for k in WORK_MODES)
 _mode_case = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in WORK_MODES.items())
 WORK_MODE_COLUMN = f"work_mode TEXT NOT NULL DEFAULT '{DEFAULT_WORK_MODE}' CHECK (work_mode IN ({_mode_list}))"
+_type_list = ", ".join(f"'{k}'" for k in JOB_TYPES)
+_type_case = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in JOB_TYPES.items())
+JOB_TYPE_COLUMN = f"job_type TEXT NOT NULL DEFAULT '{DEFAULT_JOB_TYPE}' CHECK (job_type IN ({_type_list}))"
+# 合同期几个月；只有 Contract 才有，不知道就留空（NULL）
+CONTRACT_MONTHS_COLUMN = (
+    f"contract_months INTEGER CHECK (contract_months IS NULL OR contract_months BETWEEN 1 AND {MAX_CONTRACT_MONTHS})"
+)
 STATUS_CHECK = f"CHECK (status IN ({_status_list}))"
 APPLICATIONS_TABLE = f"""
 CREATE TABLE IF NOT EXISTS applications (
@@ -104,7 +119,9 @@ CREATE TABLE IF NOT EXISTS applications (
     status      TEXT NOT NULL {STATUS_CHECK},
     created_at  TEXT NOT NULL,              -- ISO 8601
     updated_at  TEXT NOT NULL,              -- ISO 8601
-    {WORK_MODE_COLUMN}   -- 上班方式；放最后，和旧库 ADD COLUMN 后的列顺序一致
+    {WORK_MODE_COLUMN},  -- 上班方式；这几列放最后，和旧库 ADD COLUMN 后的列顺序一致
+    {JOB_TYPE_COLUMN},   -- 全职 / 合同
+    {CONTRACT_MONTHS_COLUMN}
 );
 """
 SCHEMA = APPLICATIONS_TABLE + f"""
@@ -129,6 +146,8 @@ SELECT
     role         AS 职位,
     CASE status {_status_case} ELSE status END AS 状态,
     CASE work_mode {_mode_case} ELSE work_mode END AS 工作方式,
+    CASE job_type {_type_case} ELSE job_type END AS 工作类型,
+    contract_months AS 合同月数,
     location     AS 地点,
     channel      AS 渠道,
     salary       AS 薪资,
@@ -150,6 +169,8 @@ SEED = {
     "role": "Frontend Developer",
     "location": "Kuala Lumpur",
     "workMode": "remote",
+    "jobType": "contract",
+    "contractMonths": 12,
     "channel": "LinkedIn",
     "appliedAt": "2026-01-05",
     "resume": "英文简历",
@@ -203,6 +224,18 @@ def migrate_work_mode(conn: sqlite3.Connection) -> None:
             "UPDATE applications SET work_mode = 'hybrid' "
             "WHERE work_mode = 'onsite' AND (lower(location) LIKE '%hybrid%' OR location LIKE '%混合%')"
         )
+
+
+def migrate_job_type(conn: sqlite3.Connection) -> None:
+    """旧库没有 job_type / contract_months 列时补上（旧记录都算全职）。要在 migrate_work_mode 之后跑，保证列顺序。"""
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(applications)")]
+    if not cols:
+        return
+    with conn:
+        if "job_type" not in cols:
+            conn.execute(f"ALTER TABLE applications ADD COLUMN {JOB_TYPE_COLUMN}")
+        if "contract_months" not in cols:
+            conn.execute(f"ALTER TABLE applications ADD COLUMN {CONTRACT_MONTHS_COLUMN}")
 
 
 def migrate_status_check(conn: sqlite3.Connection) -> None:
@@ -280,6 +313,7 @@ def init_db() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with db() as conn:
         migrate_work_mode(conn)
+        migrate_job_type(conn)
         migrate_status_check(conn)
         conn.executescript(SCHEMA)
         if is_new:
@@ -305,6 +339,10 @@ def clean(raw: object) -> dict:
     rec["workMode"] = rec["workMode"] or DEFAULT_WORK_MODE   # 旧备份没有这个字段
     if rec["workMode"] not in WORK_MODES:
         raise BadRequest("工作方式只能是 On-site / Hybrid / Remote。")
+    rec["jobType"] = rec["jobType"] or DEFAULT_JOB_TYPE
+    if rec["jobType"] not in JOB_TYPES:
+        raise BadRequest("工作类型只能是 Full-time / Contract。")
+    rec["contractMonths"] = contract_months(rec["contractMonths"]) if rec["jobType"] == "contract" else None
     if not rec["createdAt"]:
         raise BadRequest("缺少创建时间。")
     rec["updatedAt"] = rec["updatedAt"] or rec["createdAt"]
@@ -321,6 +359,15 @@ def clean(raw: object) -> dict:
         raise BadRequest("查看记录格式不对。")
     rec["views"] = [str(v) for v in views if isinstance(v, str) and DAY_RE.match(v)]
     return rec
+
+
+def contract_months(text: str) -> int | None:
+    """合同月数：空 = 还不知道；否则必须是 1–120 的整数。"""
+    if not text:
+        return None
+    if not re.fullmatch(r"\d{1,3}", text) or not 1 <= int(text) <= MAX_CONTRACT_MONTHS:
+        raise BadRequest(f"合同月数要填 1–{MAX_CONTRACT_MONTHS} 的整数。")
+    return int(text)
 
 
 def upsert(conn: sqlite3.Connection, rec: dict) -> None:
