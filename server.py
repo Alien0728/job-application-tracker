@@ -32,7 +32,17 @@ from urllib.parse import unquote, urlparse
 
 HERE = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("JOB_TRACKER_DB", HERE / "job_applications.db")).expanduser().resolve()
-INDEX = HERE / "index.html"
+# 页面是 web/ 里的 React 源码构建出来的（npm run build），构建结果提交在 static/，运行时只要 Python
+STATIC = HERE / "static"
+INDEX = STATIC / "index.html"
+ASSET_RE = re.compile(r"/assets/([A-Za-z0-9_-][A-Za-z0-9_.-]*)")
+ASSET_TYPES = {
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".woff2": "font/woff2",
+}
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("JOB_TRACKER_PORT", "8765"))
 
@@ -530,6 +540,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_file(self, path: Path, content_type: str) -> None:
+        body = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        # 文件名不带 hash：每次都重新取，升级后不会用到旧的脚本
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def lang(self) -> str:
         return "en" if self.headers.get("X-Job-Tracker-Lang") == "en" else "zh"
 
@@ -606,14 +626,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.guard(False):
             return
         path = urlparse(self.path).path
+        asset = ASSET_RE.fullmatch(path)
         if path in ("/", "/index.html"):
-            body = INDEX.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            self.send_file(INDEX, "text/html; charset=utf-8")
+        elif asset and Path(asset[1]).suffix in ASSET_TYPES and (STATIC / "assets" / asset[1]).is_file():
+            self.send_file(STATIC / "assets" / asset[1], ASSET_TYPES[Path(asset[1]).suffix])
         elif path == "/api/applications":
             with db() as conn:
                 self.send_json(200, list_all(conn))

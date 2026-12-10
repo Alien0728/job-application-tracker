@@ -73,7 +73,8 @@ SELECT status, count(*) FROM applications GROUP BY status;
 
 ```
 server.py               HTTP server + SQLite storage + JSON API (standard library only)
-index.html              The whole front end: one file, plain JavaScript, no build step
+static/                 The built front end that server.py serves (generated from web/, committed)
+web/                    Front-end source: React 19 + TypeScript, built with Vite
 使用说明.md              User guide (Chinese)
 启动求职看板.command      macOS launcher
 启动求职看板.bat          Windows launcher
@@ -100,6 +101,17 @@ When the server starts with an older database, it migrates the schema automatica
 ```
 tests/test_server.py    Unit + API tests (standard library only)
 tests/test_e2e.py       Browser tests with Playwright; skipped if Playwright isn't installed
+web/src/**/*.test.ts    Front-end unit tests (Vitest)
+```
+
+The page is written in React + TypeScript under `web/`. Running the board needs only Python, because the build output in `static/` is committed. After changing anything in `web/`, rebuild and commit `static/` together with the source (CI fails if they differ):
+
+```bash
+cd web
+npm ci                  # Node 22.12+ or 24
+npm run dev             # http://localhost:5173 with hot reload; /api goes to server.py on port 8765
+npm test                # Vitest
+npm run build           # type-check, then write ../static/
 ```
 
 ```bash
@@ -118,7 +130,8 @@ Changes reach `main` only through pull requests:
 3. When CI passes on the pull request's head commit, the **Auto-merge** workflow (`.github/workflows/auto-merge.yml`) squash-merges it and deletes the branch. Mark a pull request as a draft to keep it open. Pull requests from forks and from Dependabot are never merged automatically.
 
 - **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request:
-  - **Lint:** `ruff check`, a syntax check of the page's JavaScript, and a guard that fails if a database file is ever committed.
+  - **Lint:** `ruff check`, and a guard that fails if a database file is ever committed.
+  - **Frontend:** type-check, Vitest, and a fresh build that must match the committed `static/`.
   - **Test:** the unit and API tests on Ubuntu (Python 3.9 and 3.13), macOS and Windows.
   - **Browser test:** Playwright + Chromium drives the real page: add an application, +1 a view, sort and filter.
 - **Release** (`.github/workflows/release.yml`) runs when you push a version tag. It reruns the full CI, then builds a zip with only the files needed to run the board (no tests, no database) and publishes it as a GitHub Release:

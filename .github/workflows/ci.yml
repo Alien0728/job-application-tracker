@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
 
 jobs:
-  # 这些 job 名（Lint、Test (…)、Browser test）就是 main 的分支保护要求通过的检查。
+  # 这些 job 名（Lint、Frontend、Test (…)、Browser test）就是 main 的分支保护要求通过的检查。
   # 改名或改 Test 的矩阵，要同时改仓库设置里的 required checks，否则 pull request 会一直等不到检查。
   lint:
     name: Lint
@@ -29,21 +29,40 @@ jobs:
         run: |
           pip install "$(grep '^ruff==' requirements-dev.txt)"
           ruff check --output-format=github .
-      - name: 页面脚本语法检查
-        run: |
-          python - <<'PY'
-          import re, pathlib
-          html = pathlib.Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
-          assert scripts, "index.html 里没找到 <script>"
-          pathlib.Path("page.js").write_text("\n".join(scripts), encoding="utf-8")
-          PY
-          node --check page.js
       - name: 数据库文件不能进仓库
         run: |
           tracked="$(git ls-files '*.db' '*.sqlite' '*.sqlite3' '*.db-journal' '*.db-wal')"
           if [ -n "$tracked" ]; then
             echo "::error::这些数据库文件被提交了：$tracked"
+            exit 1
+          fi
+
+  # 页面是 web/ 里的 React + TypeScript 源码，构建结果提交在 static/（用户运行时只需要 Python）。
+  # 这里检查类型、跑单元测试，再重新构建一次，确认提交的 static/ 和源码一致。
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: 类型检查
+        run: npm run typecheck
+      - name: 单元测试
+        run: npx vitest run
+      - name: 构建结果和源码一致
+        run: |
+          npx vite build
+          if [ -n "$(git status --porcelain -- ../static)" ]; then
+            git status --short -- ../static
+            echo "::error::static/ 和 web/ 的源码对不上：在 web/ 里运行 npm run build，把 static/ 的变化一起提交"
             exit 1
           fi
 

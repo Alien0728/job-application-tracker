@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gc
+import http.client
 import sqlite3
 import unittest
 import warnings
@@ -259,6 +260,28 @@ class ApiTest(unittest.TestCase):
         self.assertIn("求职投递看板", body)
         status, info = call(self.port, "GET", "/api/info")
         self.assertEqual((status, info["app"]), (200, "job-tracker"))
+
+    def test_page_assets(self):
+        """React 构建出来的脚本和样式从 static/assets/ 提供；只认这个目录里的文件名，别的一律 404。"""
+        _, page = call(self.port, "GET", "/")
+        for path, ctype in (("/assets/app.js", "text/javascript"), ("/assets/index.css", "text/css")):
+            with self.subTest(path=path):
+                self.assertIn(f'"{path}"', page)
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+                try:
+                    conn.request("GET", path, headers={"Host": f"127.0.0.1:{self.port}"})
+                    res = conn.getresponse()
+                    body = res.read()
+                    self.assertEqual(res.status, 200)
+                    self.assertTrue(res.getheader("Content-Type").startswith(ctype))
+                    self.assertEqual(res.getheader("Cache-Control"), "no-store")
+                    self.assertEqual(body, (server.STATIC / path.lstrip("/")).read_bytes())
+                finally:
+                    conn.close()
+        for path in ("/assets/../server.py", "/assets/%2e%2e/server.py", "/assets/.hidden.js", "/assets/nope.js",
+                     "/assets/app.txt", "/static/index.html", "/server.py", "/web/src/main.tsx"):
+            with self.subTest(path=path):
+                self.assertEqual(call(self.port, "GET", path)[0], 404)
 
     def test_crud(self):
         status, saved = call(self.port, "PUT", "/api/applications/t-1", record(workMode="hybrid", views=["2026-01-03"]))
