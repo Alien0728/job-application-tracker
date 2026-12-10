@@ -15,8 +15,9 @@ The interface is in Chinese. A detailed Chinese guide is in [使用说明.md](�
 - **接下来 (Up next):** a button in the header opens a side panel listing upcoming interviews, tests and follow-ups by date. The button shows how many there are and turns red when something is due today or overdue.
 - **Stale flag:** applied / Review cards with no change for 14 days are marked so you remember to follow up.
 - **Work mode:** each application is On-site (default), Hybrid or Remote. Filter by it, and Hybrid / Remote show as a tag on the card.
+- **Job type:** Full-time (default) or Contract. A contract can record its length in months (1–120, optional), shown on the card as e.g. "Contract · 6 个月". Filter and sort by it.
 - **Sortable list view:** click a column header to sort ascending, again for descending, a third time to go back to most-recently-updated first. Empty values always sort last, and the choice is remembered.
-- Search, filter by stage, city or work mode, light and dark themes.
+- Search, filter by stage, city, work mode or job type, light and dark themes.
 - **Export / backup:** under 数据与备份 in the header: CSV export (opens in Excel), JSON backup and import (merges by last-updated time; re-importing an unchanged backup changes nothing). A dot on the button reminds you when you haven't backed up for 14 days.
 
 ## Quick start
@@ -56,7 +57,7 @@ JOB_TRACKER_DB=~/Dropbox/jobs.db JOB_TRACKER_PORT=9000 python3 server.py --no-op
 
 ```sql
 -- sqlite3 job_applications.db
-SELECT 公司, 职位, 状态, 工作方式, 被查看次数, 下一步日期 FROM v_applications;
+SELECT 公司, 职位, 状态, 工作方式, 工作类型, 合同月数, 被查看次数, 下一步日期 FROM v_applications;
 SELECT status, count(*) FROM applications GROUP BY status;
 ```
 
@@ -65,7 +66,7 @@ SELECT status, count(*) FROM applications GROUP BY status;
 | `applications` | One row per application |
 | `status_history` | One row per status change |
 | `profile_views` | One row per profile view (`viewed_on` date) |
-| `v_applications` | Readable view with Chinese column names, work mode and view count |
+| `v_applications` | Readable view with Chinese column names, work mode, job type, contract months and view count |
 
 ## Project layout
 
@@ -91,7 +92,7 @@ Write requests must send the header `X-Job-Tracker: 1`.
 
 `PUT` uses optimistic concurrency so two open tabs can't overwrite each other. The body must include `baseUpdatedAt`: `null` to create, or the `updatedAt` the page last saw to update. If the stored version has changed since, the server answers `409` with the current record (or `null` if it was deleted) and saves nothing. The page then merges both sides' edits, or shows the conflicting fields. A request without `baseUpdatedAt` gets `428` (an old page that needs reloading). The server sets `updatedAt` itself. A new application must start as `wish` or `applied`, and an application's applied date is never cleared once set.
 
-When the server starts with an older database, it migrates the schema automatically (for example, adding the Review status or the `work_mode` column). It also repairs applied dates that older versions cleared when a card moved past Review, and aligns the first "applied" history entry with the applied date.
+When the server starts with an older database, it migrates the schema automatically (for example, adding the Review status or the `work_mode`, `job_type` and `contract_months` columns; existing applications become full-time). It also repairs applied dates that older versions cleared when a card moved past Review, and aligns the first "applied" history entry with the applied date.
 
 ## Development
 

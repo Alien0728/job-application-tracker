@@ -36,6 +36,7 @@ class CleanTest(unittest.TestCase):
     def test_valid_record_gets_defaults(self):
         rec = server.clean(record())
         self.assertEqual(rec["workMode"], "onsite")
+        self.assertEqual((rec["jobType"], rec["contractMonths"]), ("fulltime", None))
         self.assertEqual(rec["views"], [])
         self.assertEqual(rec["updatedAt"], "2026-01-02T00:00:00.000Z")
 
@@ -51,6 +52,22 @@ class CleanTest(unittest.TestCase):
             server.clean(record(workMode="mars"))
         for mode in ("onsite", "hybrid", "remote"):
             self.assertEqual(server.clean(record(workMode=mode))["workMode"], mode)
+
+    def test_job_type_and_contract_months(self):
+        with self.assertRaises(server.BadRequest):
+            server.clean(record(jobType="parttime"))
+        rec = server.clean(record(jobType="contract", contractMonths=6))
+        self.assertEqual((rec["jobType"], rec["contractMonths"]), ("contract", 6))
+        self.assertEqual(server.clean(record(jobType="contract", contractMonths="12"))["contractMonths"], 12)
+        # 合同期还不知道可以空着
+        for empty in ("", None, " "):
+            with self.subTest(empty=empty):
+                self.assertIsNone(server.clean(record(jobType="contract", contractMonths=empty))["contractMonths"])
+        for bad in (0, -3, 121, 6.5, "six", "1e2"):
+            with self.subTest(bad=bad), self.assertRaises(server.BadRequest):
+                server.clean(record(jobType="contract", contractMonths=bad))
+        # 全职没有合同期：带了月数也丢掉
+        self.assertIsNone(server.clean(record(jobType="fulltime", contractMonths=6))["contractMonths"])
 
     def test_views_keep_only_dates(self):
         rec = server.clean(record(views=["2026-01-03", "yesterday", 5, "2026-01-04"]))
@@ -80,6 +97,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(apps[0]["id"], server.SEED["id"])
         self.assertEqual(apps[0]["status"], "review")
         self.assertEqual(apps[0]["workMode"], "remote")
+        self.assertEqual((apps[0]["jobType"], apps[0]["contractMonths"]), ("contract", 12))
         self.assertEqual(len(apps[0]["views"]), 2)
 
     def test_init_is_idempotent(self):
@@ -130,6 +148,7 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(set(apps), {"a", "b", "c", "d"}, "迁移不能丢记录，也不能给旧库加示例")
                 self.assertEqual({k: a["workMode"] for k, a in apps.items()},
                                  {"a": "remote", "b": "hybrid", "c": "onsite", "d": "remote"})
+                self.assertEqual({a["jobType"] for a in apps.values()}, {"fulltime"}, "旧记录都算全职")
                 self.assertEqual(apps["b"]["status"], "interview")
                 # 面试中却没有投递日期：按状态记录补回，并补上「已投递」
                 self.assertEqual(apps["b"]["appliedAt"], "2026-01-03")
@@ -138,11 +157,40 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
                 self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 # 新状态可以写进去，状态记录的外键仍然指向 applications
-                server.upsert(conn, server.clean(record(id="a", status="review", views=["2026-01-04"])))
+                server.upsert(conn, server.clean(record(id="a", status="review", views=["2026-01-04"],
+                                                        jobType="contract", contractMonths=6)))
                 conn.execute("DELETE FROM applications WHERE id = 'b'")
                 self.assertEqual(conn.execute("SELECT count(*) FROM status_history WHERE application_id = 'b'").fetchone()[0], 0)
-                row = conn.execute("SELECT 状态, 工作方式, 被查看次数 FROM v_applications WHERE id = 'a'").fetchone()
-                self.assertEqual(tuple(row), ("Review", "On-site", 1))
+                row = conn.execute("SELECT 状态, 工作方式, 工作类型, 合同月数, 被查看次数 FROM v_applications WHERE id = 'a'").fetchone()
+                self.assertEqual(tuple(row), ("Review", "On-site", "Contract", 6, 1))
+                # 数据库本身也拦住不合法的值
+                for sql in ("UPDATE applications SET job_type = 'gig' WHERE id = 'a'",
+                            "UPDATE applications SET contract_months = 0 WHERE id = 'a'"):
+                    with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError):
+                        conn.execute(sql)
+
+    def test_migrates_database_without_job_type(self):
+        """有 work_mode、但还没有 job_type 的上一版数据库：补列后原来的数据不动，状态迁移也能接着跑。"""
+        with temp_db(seed=False) as path:
+            conn = sqlite3.connect(path)
+            conn.executescript(V1_SCHEMA)
+            conn.execute(f"ALTER TABLE applications ADD COLUMN {server.WORK_MODE_COLUMN}")
+            conn.execute(
+                "INSERT INTO applications (id, company, role, location, status, created_at, updated_at, work_mode) "
+                "VALUES ('a', 'Co', 'Dev', 'KL', 'offer', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'hybrid')"
+            )
+            conn.commit()
+            conn.close()
+
+            server.init_db()
+            server.init_db()
+
+            with server.db() as conn:
+                cols = [r["name"] for r in conn.execute("PRAGMA table_info(applications)")][-3:]
+                self.assertEqual(cols, ["work_mode", "job_type", "contract_months"])
+                a = server.get_one(conn, "a")
+                self.assertEqual((a["status"], a["workMode"], a["jobType"], a["contractMonths"]),
+                                 ("offer", "hybrid", "fulltime", None))
 
 
 class RepairTest(unittest.TestCase):
@@ -222,6 +270,17 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         status, apps = call(self.port, "GET", "/api/applications")
         self.assertEqual([a["id"] for a in apps], [server.SEED["id"]])
+
+    def test_contract_round_trip(self):
+        status, saved = call(self.port, "PUT", "/api/applications/t-1", record(jobType="contract", contractMonths="9"))
+        self.assertEqual((status, saved["jobType"], saved["contractMonths"]), (200, "contract", 9))
+        # 改回全职：月数清掉
+        edit = record(jobType="fulltime", contractMonths=9, baseUpdatedAt=saved["updatedAt"])
+        status, saved = call(self.port, "PUT", "/api/applications/t-1", edit)
+        self.assertEqual((status, saved["jobType"], saved["contractMonths"]), (200, "fulltime", None))
+        status, body = call(self.port, "PUT", "/api/applications/t-2", record(jobType="contract", contractMonths=200))
+        self.assertEqual(status, 400)
+        self.assertIn("合同月数", body["error"])
 
     def test_url_id_wins_over_body_id(self):
         status, saved = call(self.port, "PUT", "/api/applications/from-url", record(id="from-body"))
