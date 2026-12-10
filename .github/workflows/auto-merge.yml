@@ -1,0 +1,58 @@
+name: Auto-merge
+
+# main 只能通过 pull request 改（分支保护）。pull request 上的 CI 通过后，这里自动 squash 合并、删掉分支。
+# 想让 pull request 在 CI 通过后先别合并，就把它标成 draft。
+#
+# Dependabot 开的 pull request 不自动合并：它触发的工作流拿到的 GITHUB_TOKEN 是只读的，合并不了，
+# 而且依赖升级值得看一眼再合。
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    # 只合并本仓库分支的 pull request，fork 来的永远不会自动合并
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.actor.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # 合并、删分支
+      pull-requests: write   # 合并
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: 合并 pull request
+        id: merge
+        run: |
+          set -euo pipefail
+          # 找合并到 main、不是 draft、head 正好是 CI 刚通过的那个 commit 的 pull request。
+          # 之后又推了新 commit 的话，新 commit 自己的 CI 跑完再合并。
+          number=$(gh pr list --head "$BRANCH" --base main --state open --json number,isDraft,headRefOid \
+            --jq "map(select((.isDraft | not) and .headRefOid == \"$HEAD_SHA\")) | .[0].number // empty")
+          if [ -z "$number" ]; then
+            echo "$BRANCH 上没有 head 为 $HEAD_SHA、可以合并到 main 的 pull request，不用合并。"
+            exit 0
+          fi
+          gh pr merge "$number" --squash --match-head-commit "$HEAD_SHA"
+          echo "merged=$number" >> "$GITHUB_OUTPUT"
+
+      - name: 删除分支
+        if: steps.merge.outputs.merged
+        run: |
+          # 仓库已开启「自动删除 head 分支」；这里兜底，防止那个设置被关掉
+          if gh api "repos/$GH_REPO/git/ref/heads/$BRANCH" --silent 2>/dev/null; then
+            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH"
+          fi

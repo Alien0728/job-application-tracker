@@ -15,6 +15,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_call' }}
 
 jobs:
+  # 这些 job 名（Lint、Test (…)、Browser test）就是 main 的分支保护要求通过的检查。
+  # 改名或改 Test 的矩阵，要同时改仓库设置里的 required checks，否则 pull request 会一直等不到检查。
   lint:
     name: Lint
     runs-on: ubuntu-latest
