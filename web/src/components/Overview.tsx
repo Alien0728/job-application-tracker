@@ -1,13 +1,11 @@
 import type { CSSProperties } from 'react';
 import { daysSince, isDay } from '../lib/dates';
 import { regionLabel } from '../lib/i18n';
-import { reached, viewsOf } from '../lib/records';
+import { reached, STALE_DAYS, viewsOf } from '../lib/records';
 import { JOB_TYPES, MODES, STAGE_KEYS, type Application, type JobType, type Status, type WorkMode } from '../lib/types';
 import { stageName } from '../lib/display';
 import { useBoard } from '../state/board';
 import { useLang } from '../state/lang';
-
-export const STALE_DAYS = 14;
 
 export function Header({ upcoming, lastBackup, onAdd }: { upcoming: readonly Application[]; lastBackup: string | null; onAdd: () => void }) {
   const { t, lang, setLang } = useLang();

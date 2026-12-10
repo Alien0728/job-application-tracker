@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ApplicationDialog, type DialogSession } from './components/ApplicationDialog';
 import { Board } from './components/Board';
 import { InfoDrawer, UpcomingDrawer } from './components/Drawers';
@@ -73,7 +73,8 @@ export function App() {
   const list = f.stage ? base.filter(a => a.status === f.stage) : base;
   const upcoming = apps.filter(a => isOpen(a) && isDay(a.nextDate)).toSorted((x, y) => x.nextDate.localeCompare(y.nextDate));
 
-  const open = (a: Application | null) => setSession({ key: ++sessionKey.current, app: a });
+  // 不变的函数：传给卡片（memo）后，打开 / 关闭编辑窗口不会让整个看板重画
+  const open = useCallback((a: Application | null) => setSession({ key: ++sessionKey.current, app: a }), []);
   const changeFilter = (patch: Partial<Filter>) => setFilter(p => ({ ...p, ...patch }));
   const clearFilter = () => setFilter(EMPTY_FILTER);
   const pickView = (v: View) => { setView(v); writeStorage('jt-view', v); };

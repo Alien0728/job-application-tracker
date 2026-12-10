@@ -75,7 +75,8 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
 
   const [init] = useState(() => initial(app));
   // 打开编辑时这条记录的样子；保存时只提交相对它改过的字段
-  const [base, setBase] = useState<Application | null>(() => (app ? structuredClone(app) : null));
+  // 记录都是不可变的（改动总是生成新对象），直接留住打开时的那个对象就行
+  const [base, setBase] = useState<Application | null>(app);
   const [values, setValues] = useState<Values>(init.values);
   const [status, setStatus] = useState<Status>(init.status);
   const [workMode, setWorkMode] = useState<WorkMode>(init.workMode);
@@ -144,7 +145,7 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
     if (!edited('workMode', mine, b)) setWorkMode(modeOf(now));
     if (!edited('jobType', mine, b)) setJobType(typeOf(now));
     setViews(differs('views', mine.views, b.views) ? mergeViews(b.views, mine.views, viewsOf(now)) : sortDays(viewsOf(now)));
-    setBase(structuredClone(now));
+    setBase(now);
     autoDate.current = false;
     autoView.current = false;
   }
@@ -263,7 +264,7 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
           <div className="views-row">
             <span className="views-count mono" id="viewsCount">{n}</span>
             <span className="muted" id="viewsNote">{n ? t('views.note', { n, d: views[n - 1] }) : t('views.noneNote')}</span>
-            <span style={{ flex: 1 }} />
+            <span className="grow" />
             <input id="f-viewDate" type="date" aria-label={t('views.dateAria')} disabled={disabled} value={viewDate} onChange={e => setViewDate(e.target.value)} />
             <button type="button" className="btn" id="viewAddBtn" hidden={disabled} onClick={addView}>{t('views.add')}</button>
           </div>
@@ -278,7 +279,7 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
               </li>
             ))}
           </ul>
-          <span className="muted" style={{ fontSize: 12 }}>{t('views.hint')}</span>
+          <span className="muted small">{t('views.hint')}</span>
         </div>
         <div className="fs">
           <div className="fs-title">{t('fs.job')}</div>
@@ -293,7 +294,7 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
               })}
             </div>
             <div className="field">
-              <span className="label" id="modeLabel" style={{ fontSize: '12.5px', fontWeight: 500 }}>{t('f.workMode')}</span>
+              <span className="label" id="modeLabel">{t('f.workMode')}</span>
               <div className="mode-pick" id="modePick" role="group" aria-labelledby="modeLabel">
                 {MODES.map(m => (
                   <button key={m.k} type="button" aria-pressed={workMode === m.k} disabled={disabled}
@@ -302,7 +303,7 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
               </div>
             </div>
             <div className="field">
-              <span className="label" id="typeLabel" style={{ fontSize: '12.5px', fontWeight: 500 }}>{t('f.jobType')}</span>
+              <span className="label" id="typeLabel">{t('f.jobType')}</span>
               <div className="type-row">
                 <div className="mode-pick" id="typePick" role="group" aria-labelledby="typeLabel">
                   {JOB_TYPES.map(jt => (

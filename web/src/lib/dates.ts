@@ -9,6 +9,12 @@ export const parseDay = (s: string): Date => {
 };
 export const daysSince = (s: string | null | undefined): number | null =>
   s ? Math.floor((parseDay(today()).getTime() - parseDay(String(s).slice(0, 10)).getTime()) / 864e5) : null;
+// 卡片上的短日期：中文 3/14，English 14/3
+export function fmtMD(lang: string, s: string): string {
+  const d = parseDay(s);
+  return lang === 'en' ? `${d.getDate()}/${d.getMonth() + 1}` : `${d.getMonth() + 1}/${d.getDate()}`;
+}
+export const fmtWeek = (locale: string, s: string): string => parseDay(s).toLocaleDateString(locale, { weekday: 'short' });
 export const sortDays = (list: readonly string[]): string[] => [...list].sort();
 
 // 创建时间显示成本地日期；导入的怪格式就取前 10 个字符
