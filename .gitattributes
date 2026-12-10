@@ -11,3 +11,4 @@
 /ruff.toml          export-ignore
 /requirements-dev.txt export-ignore
 /web                export-ignore
+/docs               export-ignore
