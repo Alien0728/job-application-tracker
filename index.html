@@ -529,6 +529,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   const fmtMD = s => { const d = parseDay(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const fmtWeek = s => '周' + WEEK[parseDay(s).getDay()];
   const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+  // 创建时间存的是 UTC 的 ISO 时间，显示成本地日期；导入的怪格式就取前 10 个字符
+  const createdDay = a => { const d = new Date(a.createdAt || ''); return isNaN(d) ? String(a.createdAt || '').slice(0, 10) : d.toLocaleDateString('sv'); };
   const lastChange = a => (a.history && a.history.length ? a.history[a.history.length - 1].at : null) || a.appliedAt || a.createdAt;
   const reached = (a, keys) => keys.includes(a.status) || (a.history || []).some(x => keys.includes(x.status));
   const isOpen = a => !['rejected', 'closed'].includes(a.status);
@@ -756,6 +758,9 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     { k: 'channel', t: '渠道', v: a => txt(a.channel), td: a => h('td', { text: a.channel || '—' }) },
     { k: 'appliedAt', t: '投递日期', v: a => isDay(a.appliedAt) ? a.appliedAt : null,
       td: a => h('td', { class: 'mono', text: isDay(a.appliedAt) ? a.appliedAt : '—' }) },
+    // 「想投」还没有投递日期，按创建时间排才排得出先后
+    { k: 'createdAt', t: '创建时间', v: a => txt(a.createdAt),
+      td: a => h('td', { class: 'mono', title: isNaN(new Date(a.createdAt || '')) ? null : new Date(a.createdAt).toLocaleString('zh-CN', { hour12: false }), text: createdDay(a) || '—' }) },
     { k: 'views', t: '被查看', v: a => viewsOf(a).length,
       td: a => h('td', { class: 'mono', text: viewsOf(a).length ? `${viewsOf(a).length} 次` : '—' }) },
     { k: 'nextDate', t: '下一步', v: a => isDay(a.nextDate) ? a.nextDate : txt(a.nextStep) ? '9999' : null,
