@@ -110,6 +110,7 @@ The page is written in React + TypeScript under `web/`. Running the board needs 
 cd web
 npm ci                  # Node 22.12+ or 24
 npm run dev             # http://localhost:5173 with hot reload; /api goes to server.py on port 8765
+JOB_TRACKER_API=http://127.0.0.1:8799 npm run dev   # same, against a server.py on another port (e.g. a test database)
 npm test                # Vitest
 npm run build           # type-check, then write ../static/
 ```

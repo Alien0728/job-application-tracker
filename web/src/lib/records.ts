@@ -23,6 +23,8 @@ export const reached = (a: Application, keys: readonly Status[]): boolean =>
 export const isOpen = (a: Application): boolean => a.status !== 'rejected' && a.status !== 'closed';
 // 「已投递 / Review」：等对方回音的状态（久无回音提醒、+1 查看按钮）
 export const HAS_APPLIED: readonly Status[] = ['applied', 'review'];
+// 已投递 / Review 多少天没动静就提醒；也用于「多久没备份」
+export const STALE_DAYS = 14;
 export function lastActivity(a: Application): string | null {
   const v = viewsOf(a);
   const l = lastChange(a);

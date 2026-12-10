@@ -6,7 +6,7 @@ import { lastChange, MODE_NAME, modeOf, monthsOf, typeOf, viewsOf } from '../lib
 import { sortRows, type SortState, type SortValue } from '../lib/sort';
 import { DEFAULT_TYPE, MAX_MONTHS, MODES, STAGE_KEYS, type Application } from '../lib/types';
 import { useLang } from '../state/lang';
-import { activate } from './Board';
+import { activate } from './activate';
 
 const STAGE_ORDER = new Map<string, number>(STAGE_KEYS.map((k, i) => [k, i]));
 const MODE_ORDER = new Map<string, number>(MODES.map((m, i) => [m.k, i]));

@@ -243,7 +243,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
 @media (max-width: 560px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 .field { display: grid; gap: 4px; min-width: 0; }
 .field.full { grid-column: 1 / -1; }
-.field label { font-size: 12.5px; font-weight: 500; }
+.field label, .field > .label { font-size: 12.5px; font-weight: 500; }
 .field label .req { color: var(--danger); }
 .field input, .field select, .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background-color: var(--bg); }
 .field select { padding-right: 34px; }
@@ -294,3 +294,6 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   .stage-chip { flex: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.grow { flex: 1; }
+.small { font-size: 12px; }
+.wrap-any { overflow-wrap: anywhere; }

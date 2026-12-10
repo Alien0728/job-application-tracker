@@ -1,14 +1,14 @@
-import { useRef, type ChangeEvent, type ReactNode } from 'react';
-import { daysSince, parseDay } from '../lib/dates';
+import { useRef, type ChangeEvent, type ReactNode, type Ref } from 'react';
+import { daysSince, fmtWeek, parseDay } from '../lib/dates';
 import { exportBackup, exportCsv } from '../lib/display';
 import type { Application } from '../lib/types';
 import { explain, useBoard } from '../state/board';
 import { useLang } from '../state/lang';
 import { useToast } from '../state/toast';
-import { activate, fmtWeek } from './Board';
+import { activate } from './activate';
 
 // 右侧滑出的弹层（原生 popover，点外面或按 Esc 关闭）
-function Drawer({ id, title, panelRef, children }: { id: string; title: string; panelRef?: React.Ref<HTMLDivElement>; children: ReactNode }) {
+function Drawer({ id, title, panelRef, children }: { id: string; title: string; panelRef?: Ref<HTMLDivElement>; children: ReactNode }) {
   const { t } = useLang();
   return (
     <div className="drawer" id={id} popover="auto" aria-labelledby={id + 'Title'} ref={panelRef}>
@@ -91,7 +91,7 @@ export function InfoDrawer({ lastBackup, onBackedUp }: { lastBackup: string | nu
       <div className="panel">
         <h3>{t('info.whereTitle')}</h3>
         <p className="muted">{t('info.whereText')}</p>
-        <p className="muted mono" id="dbPath" style={{ overflowWrap: 'anywhere' }}>{state.dbPath ? t('db.path', { p: state.dbPath }) : ''}</p>
+        <p className="muted mono wrap-any" id="dbPath">{state.dbPath ? t('db.path', { p: state.dbPath }) : ''}</p>
       </div>
       <div className="panel">
         <h3>{t('info.stagesTitle')}</h3>

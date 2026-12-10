@@ -1,20 +1,13 @@
-import { useState, type KeyboardEvent } from 'react';
-import { daysSince, isDay, parseDay, sortDays, today } from '../lib/dates';
+import { memo, useMemo, useState } from 'react';
+import { daysSince, fmtMD, fmtWeek, isDay, sortDays, today } from '../lib/dates';
 import { stageName, typeText } from '../lib/display';
 import { DEFAULT_MODE, DEFAULT_TYPE, type Application, type Status } from '../lib/types';
-import { HAS_APPLIED, isOpen, lastActivity, MODE_NAME, modeOf, statusPatch, typeOf, viewsOf } from '../lib/records';
+import { HAS_APPLIED, isOpen, lastActivity, MODE_NAME, modeOf, STALE_DAYS, statusPatch, typeOf, viewsOf } from '../lib/records';
 import { byUpdated } from '../lib/sort';
 import { explain, useBoard } from '../state/board';
 import { useLang } from '../state/lang';
 import { useToast } from '../state/toast';
-import { STALE_DAYS } from './Overview';
-
-// 回车 / 空格打开。必须 preventDefault：否则这次按键会落到弹窗里刚获得焦点的按钮上，把弹窗又关掉
-export function activate(e: KeyboardEvent, fn: () => void) {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); }
-}
-export const fmtMD = (lang: string, s: string) => { const d = parseDay(s); return lang === 'en' ? `${d.getDate()}/${d.getMonth() + 1}` : `${d.getMonth() + 1}/${d.getDate()}`; };
-export const fmtWeek = (locale: string, s: string) => parseDay(s).toLocaleDateString(locale, { weekday: 'short' });
+import { activate } from './activate';
 
 interface Column {
   n: string;            // 列名的翻译 key
@@ -33,42 +26,51 @@ const COLUMNS: readonly Column[] = [
 ];
 
 // 拖动卡片换状态、卡片上的「+1 查看」
+// actions 和 toast 不会变，所以只在换语言时生成新的函数：卡片（memo）不会因为别处重新渲染而跟着重画
 function useCardActions() {
   const { t } = useLang();
   const { actions } = useBoard();
   const toast = useToast();
-  const changeStatus = async (a: Application, status: Status) => {
-    try {
-      const saved = await actions.mutate(a.id, cur => {
-        if (cur.status === status) return null;
-        const patch: Partial<Application> = statusPatch(cur, status);
-        // 进 Review 说明对方至少看过一次
-        if (status === 'review' && !viewsOf(cur).length) patch.views = [today()];
-        return patch;
-      });
-      if (saved) toast(`${saved.company} → ${stageName(t, status)}`);
-    } catch (e) { toast(t('toast.moveFail', { e: explain(t, e) })); }
-  };
-  // 记今天一次；还在「已投递」的顺便转到 Review
-  const addView = async (a: Application) => {
-    try {
-      const saved = await actions.mutate(a.id, cur => ({ views: sortDays([...viewsOf(cur), today()]), ...(cur.status === 'applied' ? statusPatch(cur, 'review') : {}) }));
-      if (!saved) return;
-      toast(t('toast.viewed', { c: saved.company, n: viewsOf(saved).length }) + (a.status === 'applied' && saved.status === 'review' ? t('toast.toReview') : ''));
-    } catch (e) { toast(t('toast.viewFail', { e: explain(t, e) })); }
-  };
-  return { changeStatus, addView };
+  return useMemo(() => {
+    const changeStatus = async (a: Application, status: Status) => {
+      try {
+        const saved = await actions.mutate(a.id, cur => {
+          if (cur.status === status) return null;
+          const patch: Partial<Application> = statusPatch(cur, status);
+          // 进 Review 说明对方至少看过一次
+          if (status === 'review' && !viewsOf(cur).length) patch.views = [today()];
+          return patch;
+        });
+        if (saved) toast(`${saved.company} → ${stageName(t, status)}`);
+      } catch (e) { toast(t('toast.moveFail', { e: explain(t, e) })); }
+    };
+    // 记今天一次；还在「已投递」的顺便转到 Review
+    const addView = async (a: Application) => {
+      try {
+        const saved = await actions.mutate(a.id, cur => ({ views: sortDays([...viewsOf(cur), today()]), ...(cur.status === 'applied' ? statusPatch(cur, 'review') : {}) }));
+        if (!saved) return;
+        toast(t('toast.viewed', { c: saved.company, n: viewsOf(saved).length }) + (a.status === 'applied' && saved.status === 'review' ? t('toast.toReview') : ''));
+      } catch (e) { toast(t('toast.viewFail', { e: explain(t, e) })); }
+    };
+    return { changeStatus, addView };
+  }, [t, actions, toast]);
 }
 
 export function Board({ list, stage, onOpen }: { list: readonly Application[]; stage: Status | null; onOpen: (a: Application) => void }) {
+  const { canWrite } = useBoard().state;
   const { changeStatus, addView } = useCardActions();
+  // 拖进一列：被拖的卡片一定在当前显示的列表里
+  const drop = (id: string, col: Column) => {
+    const a = list.find(x => x.id === id);
+    if (a && !col.ks.includes(a.status)) changeStatus(a, col.drop);
+  };
   const cols = stage ? COLUMNS.filter(c => c.ks.includes(stage)).map(c => ({ ...c, n: 'st.' + stage, st: stage })) : COLUMNS;
   return (
     <div className="board-scroll">
       <div className={stage ? 'board single' : 'board'}>
         {cols.map(col => (
           <BoardColumn key={col.st} col={col} items={list.filter(a => col.ks.includes(a.status)).toSorted(byUpdated)}
-            onOpen={onOpen} onDrop={changeStatus} onAddView={addView} />
+            canWrite={canWrite} onOpen={onOpen} onDrop={drop} onAddView={addView} />
         ))}
       </div>
     </div>
@@ -78,15 +80,14 @@ export function Board({ list, stage, onOpen }: { list: readonly Application[]; s
 interface ColumnProps {
   col: Column;
   items: readonly Application[];
+  canWrite: boolean;
   onOpen: (a: Application) => void;
-  onDrop: (a: Application, status: Status) => void;
+  onDrop: (id: string, col: Column) => void;
   onAddView: (a: Application) => void;
 }
-function BoardColumn({ col, items, onOpen, onDrop, onAddView }: ColumnProps) {
+function BoardColumn({ col, items, canWrite, onOpen, onDrop, onAddView }: ColumnProps) {
   const { t } = useLang();
-  const { state } = useBoard();
   const [over, setOver] = useState(false);
-  const canWrite = state.canWrite;
   return (
     <section className={over ? 'col drop' : 'col'} data-st={col.st} aria-label={t(col.n)}
       onDragOver={canWrite ? e => { e.preventDefault(); setOver(true); } : undefined}
@@ -94,21 +95,25 @@ function BoardColumn({ col, items, onOpen, onDrop, onAddView }: ColumnProps) {
       onDrop={canWrite ? e => {
         e.preventDefault();
         setOver(false);
-        const id = e.dataTransfer.getData('text/plain');
-        const a = state.apps.find(x => x.id === id);
-        if (a && !col.ks.includes(a.status)) onDrop(a, col.drop);
+        onDrop(e.dataTransfer.getData('text/plain'), col);
       } : undefined}>
       <div className="col-head"><span className="name">{t(col.n)}</span><span className="n">{items.length}</span></div>
       {items.length
-        ? items.map(a => <Card key={a.id} a={a} onOpen={onOpen} onAddView={onAddView} />)
+        ? items.map(a => <Card key={a.id} a={a} canWrite={canWrite} onOpen={onOpen} onAddView={onAddView} />)
         : <div className="col-empty">{t(canWrite ? 'col.drop' : 'col.none')}</div>}
     </section>
   );
 }
 
-function Card({ a, onOpen, onAddView }: { a: Application; onOpen: (a: Application) => void; onAddView: (a: Application) => void }) {
+interface CardProps {
+  a: Application;
+  canWrite: boolean;
+  onOpen: (a: Application) => void;
+  onAddView: (a: Application) => void;
+}
+// 记录没变、语言没变就不重画（保存一条只重画那一张卡）
+const Card = memo(function Card({ a, canWrite, onOpen, onAddView }: CardProps) {
   const { t, lang, locale } = useLang();
-  const { canWrite } = useBoard().state;
   const [dragging, setDragging] = useState(false);
   const since = daysSince(a.appliedAt);
   const idle = daysSince(lastActivity(a)) ?? 0;
@@ -150,4 +155,4 @@ function Card({ a, onOpen, onAddView }: { a: Application; onOpen: (a: Applicatio
       ) : null}
     </div>
   );
-}
+});
