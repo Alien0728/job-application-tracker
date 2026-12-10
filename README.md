@@ -16,7 +16,7 @@ The interface is in Chinese and English: switch with the 中文 / EN button in t
 - **Stale flag:** applied / Review cards with no change for 14 days are marked so you remember to follow up.
 - **Work mode:** each application is On-site (default), Hybrid or Remote. Filter by it, and Hybrid / Remote show as a tag on the card.
 - **Job type:** Full-time (default) or Contract. A contract can record its length in months (1–120, optional), shown on the card as e.g. "Contract · 6 个月". Filter and sort by it.
-- **Sortable list view:** click a column header to sort ascending, again for descending, a third time to go back to most-recently-updated first. Empty values always sort last, and the choice is remembered.
+- **Sortable list view:** click a column header to sort ascending, again for descending, a third time to go back to the default (newest created first). Empty values always sort last, and the choice is remembered.
 - Search, filter by stage, city, work mode or job type, light and dark themes.
 - **Chinese / English interface.** Switching language changes only what is shown: stored values (statuses, resume choice and so on) stay the same, and CSV export uses the current language. The server's error messages follow the page's language too (`X-Job-Tracker-Lang: en` header; errors also carry a `code`).
 - **Export / backup:** under 数据与备份 in the header: CSV export (opens in Excel), JSON backup and import (merges by last-updated time; re-importing an unchanged backup changes nothing). A dot on the button reminds you when you haven't backed up for 14 days.
