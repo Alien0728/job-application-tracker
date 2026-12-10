@@ -798,8 +798,6 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       td: a => h('td', { class: 'mono', title: isNaN(new Date(a.createdAt || '')) ? null : new Date(a.createdAt).toLocaleString('zh-CN', { hour12: false }), text: createdDay(a) || '—' }) },
     { k: 'views', t: '被查看', v: a => viewsOf(a).length,
       td: a => h('td', { class: 'mono', text: viewsOf(a).length ? `${viewsOf(a).length} 次` : '—' }) },
-    { k: 'nextDate', t: '下一步', v: a => isDay(a.nextDate) ? a.nextDate : txt(a.nextStep) ? '9999' : null,
-      td: a => h('td', null, a.nextStep || isDay(a.nextDate) ? [isDay(a.nextDate) ? h('span', { class: 'mono', text: fmtMD(a.nextDate) + ' ' }) : null, a.nextStep || ''] : '—') },
     { k: 'lastChange', t: '状态更新', v: a => lastChange(a) ? daysSince(lastChange(a)) : null,
       td: a => h('td', { class: 'mono', text: lastChange(a) ? `${daysSince(lastChange(a))} 天前` : '—' }) },
   ];
