@@ -359,6 +359,33 @@ class BoardE2ETest(unittest.TestCase):
         page.reload()
         expect(page.locator('th[data-k="company"]')).to_have_attribute("aria-sort", "ascending")
 
+    def test_list_sorts_by_created_time(self):
+        """「想投」没有投递日期，按投递日期排都在最后；按创建时间排才分得出先后。"""
+        rows = (("w-1", "Wish Old", "2026-03-01"), ("w-2", "Wish New", "2026-03-03"), ("w-3", "Wish Mid", "2026-03-02"))
+        for rid, company, created in rows:
+            call(self.port, "PUT", f"/api/applications/{rid}", {
+                "id": rid, "company": company, "role": "Dev", "status": "wish",
+                "createdAt": f"{created}T12:00:00.000Z", "updatedAt": f"{created}T12:00:00.000Z", "baseUpdatedAt": None,
+            })
+        page = self.page
+        page.evaluate("localStorage.clear()")
+        page.reload()
+        page.click("#viewList")
+
+        def companies():
+            return [c.strip() for c in page.locator("tbody tr td:first-child .co").all_inner_texts()]
+
+        header = page.locator('th[data-k="createdAt"]')
+        expect(header).to_contain_text("创建时间")
+        header.locator("button").click()
+        expect(header).to_have_attribute("aria-sort", "ascending")
+        # 示例记录创建于 2026-01-05，最早
+        self.assertEqual(companies(), ["示例科技有限公司（示例，可删除）", "Wish Old", "Wish Mid", "Wish New"])
+        expect(page.locator("tbody tr", has_text="Wish Mid").locator("td.mono").nth(1)).to_have_text("2026-03-02")
+        header.locator("button").click()
+        expect(header).to_have_attribute("aria-sort", "descending")
+        self.assertEqual(companies()[:3], ["Wish New", "Wish Mid", "Wish Old"])
+
     def test_list_default_order_is_newest_created_first(self):
         rows = (("c-1", "Oldest Co", "2026-02-01"), ("c-2", "Middle Co", "2026-02-02"), ("c-3", "Newest Co", "2026-02-03"))
         for rid, company, created in rows:
