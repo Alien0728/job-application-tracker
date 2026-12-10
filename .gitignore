@@ -13,3 +13,6 @@ __pycache__/
 tests/artifacts/
 *.pyc
 .DS_Store
+
+# React 源码的依赖（npm ci 装回来）
+node_modules/
