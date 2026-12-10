@@ -1,10 +1,16 @@
 # 求职投递看板 · Job Application Tracker
 
 [![CI](https://github.com/Alien0728/job-application-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Alien0728/job-application-tracker/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Alien0728/job-application-tracker)](https://github.com/Alien0728/job-application-tracker/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A small local job-application tracker: a Kanban board for every application, from "want to apply" to offer. It runs on your own machine, stores everything in one SQLite file, and needs nothing but Python 3 (standard library only, no `pip install`).
 
 The interface is in Chinese and English: switch with the 中文 / EN button in the header. The first visit follows your browser's language, and the choice is remembered. A detailed Chinese guide is in [使用说明.md](使用说明.md).
+
+![The board in English, with example applications](docs/screenshot.png)
+
+<sub>The same board in Chinese: [docs/screenshot-zh.png](docs/screenshot-zh.png). All companies in the screenshots are made up.</sub>
 
 ## Features
 
@@ -142,3 +148,7 @@ Changes reach `main` only through pull requests:
   git push origin v1.0.0
   ```
 - **Dependabot** opens monthly pull requests to update the GitHub Actions and the dev tools.
+
+## License
+
+[MIT](LICENSE)
