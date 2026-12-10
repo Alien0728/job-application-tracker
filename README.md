@@ -109,6 +109,12 @@ ruff check .
 
 ### CI / CD
 
+Changes reach `main` only through pull requests:
+
+1. Push a branch and open a pull request into `main`.
+2. CI runs on it. `main` is protected: no direct pushes (admins included), every CI check must pass, history stays linear, no force pushes or deletion.
+3. When CI passes on the pull request's head commit, the **Auto-merge** workflow (`.github/workflows/auto-merge.yml`) squash-merges it and deletes the branch. Mark a pull request as a draft to keep it open. Pull requests from forks and from Dependabot are never merged automatically.
+
 - **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request:
   - **Lint:** `ruff check`, a syntax check of the page's JavaScript, and a guard that fails if a database file is ever committed.
   - **Test:** the unit and API tests on Ubuntu (Python 3.9 and 3.13), macOS and Windows.
