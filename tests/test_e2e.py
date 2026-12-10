@@ -343,6 +343,8 @@ class BoardE2ETest(unittest.TestCase):
         def companies():
             return [c.strip() for c in page.locator("tbody tr td:first-child .co").all_inner_texts()]
 
+        # 下一步在「接下来」和卡片上看，列表里不放这一列
+        expect(page.locator('th[data-k="nextDate"]')).to_have_count(0)
         header = page.locator('th[data-k="company"]')
         header.locator("button").click()
         expect(header).to_have_attribute("aria-sort", "ascending")
