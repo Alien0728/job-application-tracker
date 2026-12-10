@@ -310,81 +310,82 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
 <div class="wrap">
   <header class="top">
     <div>
-      <h1>求职投递看板</h1>
-      <p class="sub">记下每一份投递，跟进每一个阶段。拖动卡片即可改状态。</p>
+      <h1 data-i18n="app.title">求职投递看板</h1>
+      <p class="sub" data-i18n="app.sub">记下每一份投递，跟进每一个阶段。拖动卡片即可改状态。</p>
     </div>
     <div class="top-actions">
-      <button class="btn" id="upBtn" type="button" popovertarget="upPanel">接下来 <span class="count" id="upCount" hidden></span></button>
-      <button class="btn" id="infoBtn" type="button" popovertarget="infoPanel">数据与备份</button>
-      <button class="btn primary" id="addBtn" type="button">＋ 新增投递</button>
+      <button class="btn" id="langBtn" type="button" lang="en">EN</button>
+      <button class="btn" id="upBtn" type="button" popovertarget="upPanel"><span data-i18n="up.btn">接下来</span> <span class="count" id="upCount" hidden></span></button>
+      <button class="btn" id="infoBtn" type="button" popovertarget="infoPanel" data-i18n="info.btn">数据与备份</button>
+      <button class="btn primary" id="addBtn" type="button" data-i18n="add.btn">＋ 新增投递</button>
     </div>
   </header>
 
   <div id="banner" class="banner" hidden></div>
 
-  <section class="summary" id="summary" aria-label="投递概况"></section>
+  <section class="summary" id="summary" aria-label="投递概况" data-i18n-aria="aria.summary"></section>
 
-  <nav class="funnel" id="funnel" aria-label="按阶段筛选"></nav>
+  <nav class="funnel" id="funnel" aria-label="按阶段筛选" data-i18n-aria="aria.funnel"></nav>
 
   <div class="toolbar">
     <div class="search">
       <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="q" type="search" placeholder="搜索公司、职位、备注…" aria-label="搜索">
+      <input id="q" type="search" placeholder="搜索公司、职位、备注…" aria-label="搜索" data-i18n-ph="search.ph" data-i18n-aria="search.aria">
     </div>
-    <select id="locFilter" aria-label="按地点筛选"><option value="">全部地点</option></select>
-    <select id="modeFilter" aria-label="按工作方式筛选"><option value="">全部方式</option></select>
-    <select id="typeFilter" aria-label="按工作类型筛选"><option value="">全部类型</option></select>
-    <button class="btn" type="button" id="clearFilter" hidden>清除筛选</button>
-    <div class="seg" role="group" aria-label="视图">
-      <button type="button" id="viewBoard" aria-pressed="true">看板</button>
-      <button type="button" id="viewList" aria-pressed="false">列表</button>
+    <select id="locFilter" aria-label="按地点筛选" data-i18n-aria="filter.locAria"><option value="">全部地点</option></select>
+    <select id="modeFilter" aria-label="按工作方式筛选" data-i18n-aria="filter.modeAria"><option value="">全部方式</option></select>
+    <select id="typeFilter" aria-label="按工作类型筛选" data-i18n-aria="filter.typeAria"><option value="">全部类型</option></select>
+    <button class="btn" type="button" id="clearFilter" hidden data-i18n="filter.clear">清除筛选</button>
+    <div class="seg" role="group" aria-label="视图" data-i18n-aria="aria.view">
+      <button type="button" id="viewBoard" aria-pressed="true" data-i18n="view.board">看板</button>
+      <button type="button" id="viewList" aria-pressed="false" data-i18n="view.list">列表</button>
     </div>
   </div>
 
   <section id="content" aria-live="polite">
     <div class="state" id="loading">
-      <h3>正在读取投递记录…</h3>
-      <p>正在连接本地 SQLite 数据库。</p>
+      <h3 data-i18n="loading.title">正在读取投递记录…</h3>
+      <p data-i18n="loading.text">正在连接本地 SQLite 数据库。</p>
     </div>
   </section>
 </div>
 
 <div class="drawer" id="upPanel" popover aria-labelledby="upTitle">
   <div class="drawer-head">
-    <h2 id="upTitle">接下来</h2>
-    <button type="button" class="x" popovertarget="upPanel" popovertargetaction="hide" aria-label="关闭">×</button>
+    <h2 id="upTitle" data-i18n="up.btn">接下来</h2>
+    <button type="button" class="x" popovertarget="upPanel" popovertargetaction="hide" aria-label="关闭" data-i18n-aria="close">×</button>
   </div>
   <div class="drawer-body">
     <ul class="up-list" id="upcoming"></ul>
-    <p class="muted" id="upEmpty">给投递填上「下一步」和日期，面试、笔试、跟进提醒都会排在这里。</p>
+    <p class="muted" id="upEmpty" data-i18n="up.empty">给投递填上「下一步」和日期，面试、笔试、跟进提醒都会排在这里。</p>
   </div>
 </div>
 
 <div class="drawer" id="infoPanel" popover aria-labelledby="infoTitle">
   <div class="drawer-head">
-    <h2 id="infoTitle">数据与备份</h2>
-    <button type="button" class="x" popovertarget="infoPanel" popovertargetaction="hide" aria-label="关闭">×</button>
+    <h2 id="infoTitle" data-i18n="info.btn">数据与备份</h2>
+    <button type="button" class="x" popovertarget="infoPanel" popovertargetaction="hide" aria-label="关闭" data-i18n-aria="close">×</button>
   </div>
   <div class="drawer-body">
     <div class="panel">
-      <h3>备份与导出</h3>
+      <h3 data-i18n="info.backupTitle">备份与导出</h3>
       <p class="muted mono" id="lastBackup"></p>
       <div class="drawer-actions">
-        <button class="btn" id="backupBtn" type="button">导出备份</button>
-        <button class="btn" id="importBtn" type="button">导入备份</button>
-        <button class="btn" id="exportBtn" type="button">导出 CSV</button>
+        <button class="btn" id="backupBtn" type="button" data-i18n="info.backup">导出备份</button>
+        <button class="btn" id="importBtn" type="button" data-i18n="info.import">导入备份</button>
+        <button class="btn" id="exportBtn" type="button" data-i18n="info.csv">导出 CSV</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
-      <p class="muted">「导出备份」得到一个 .json 文件，换电脑或误删时用「导入备份」恢复；CSV 可以用 Excel 打开。</p>
+      <p class="muted" data-i18n="info.backupNote">「导出备份」得到一个 .json 文件，换电脑或误删时用「导入备份」恢复；CSV 可以用 Excel 打开。</p>
     </div>
     <div class="panel">
-      <h3>数据保存在哪</h3>
-      <p class="muted">记录存在本机的 SQLite 数据库文件里，不联网、不上传。换浏览器也能看到同样的记录。启动窗口关掉后就无法保存，重新双击「启动求职看板.command」即可。</p>
+      <h3 data-i18n="info.whereTitle">数据保存在哪</h3>
+      <p class="muted" data-i18n="info.whereText">记录存在本机的 SQLite 数据库文件里，不联网、不上传。换浏览器也能看到同样的记录。启动窗口关掉后就无法保存，重新双击「启动求职看板.command」即可。</p>
       <p class="muted mono" id="dbPath" style="overflow-wrap:anywhere"></p>
     </div>
     <div class="panel">
-      <h3>阶段说明</h3>
-      <p class="muted">Review = 对方已经看过你的简历，卡片上可以直接点「+1 查看」记录被看了几次。有回音 = 进入测评、面试、Offer，或收到拒信。已投递 / Review 超过 14 天没有变化的卡片会标上「久无回音」，可以考虑跟进或归档。</p>
+      <h3 data-i18n="info.stagesTitle">阶段说明</h3>
+      <p class="muted" data-i18n="info.stagesText">Review = 对方已经看过你的简历，卡片上可以直接点「+1 查看」记录被看了几次。有回音 = 进入测评、面试、Offer，或收到拒信。已投递 / Review 超过 14 天没有变化的卡片会标上「久无回音」，可以考虑跟进或归档。</p>
     </div>
   </div>
 </div>
@@ -393,72 +394,72 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   <form class="dlg" id="form" novalidate>
     <div class="dlg-head">
       <h2 id="dlgTitle" tabindex="-1">新增投递</h2>
-      <button type="button" class="x" id="dlgClose" aria-label="关闭">×</button>
+      <button type="button" class="x" id="dlgClose" aria-label="关闭" data-i18n-aria="close">×</button>
     </div>
     <div class="dlg-body">
       <div class="fs">
-        <div class="fs-title">状态</div>
-        <div class="status-pick" id="statusPick" role="group" aria-label="状态"></div>
+        <div class="fs-title" data-i18n="fs.status">状态</div>
+        <div class="status-pick" id="statusPick" role="group" aria-label="状态" data-i18n-aria="fs.status"></div>
       </div>
       <div class="fs">
-        <div class="fs-title">简历被查看</div>
+        <div class="fs-title" data-i18n="fs.views">简历被查看</div>
         <div class="views-row">
           <span class="views-count mono" id="viewsCount">0</span><span class="muted" id="viewsNote">次</span>
           <span style="flex:1"></span>
-          <input id="f-viewDate" type="date" aria-label="查看日期">
-          <button type="button" class="btn" id="viewAddBtn">＋ 记一次查看</button>
+          <input id="f-viewDate" type="date" aria-label="查看日期" data-i18n-aria="views.dateAria">
+          <button type="button" class="btn" id="viewAddBtn" data-i18n="views.add">＋ 记一次查看</button>
         </div>
         <ul class="view-list" id="viewDates"></ul>
-        <span class="muted" style="font-size:12px">JobStreet / LinkedIn 提示「雇主查看了你的简历」时记一次。「已投递」的投递记第一次查看会自动转到 Review。</span>
+        <span class="muted" style="font-size:12px" data-i18n="views.hint">JobStreet / LinkedIn 提示「雇主查看了你的简历」时记一次。「已投递」的投递记第一次查看会自动转到 Review。</span>
       </div>
       <div class="fs">
-        <div class="fs-title">职位</div>
+        <div class="fs-title" data-i18n="fs.job">职位</div>
         <div class="grid2">
-          <div class="field"><label for="f-company">公司 <span class="req">*</span></label><input id="f-company" required autocomplete="off"></div>
-          <div class="field"><label for="f-role">职位 <span class="req">*</span></label><input id="f-role" required autocomplete="off"></div>
-          <div class="field"><label for="f-location">地点</label><input id="f-location" list="dl-location" autocomplete="off" placeholder="新加坡 / 新山 / 吉隆坡"></div>
-          <div class="field"><span class="label" id="modeLabel" style="font-size:12.5px;font-weight:500">工作方式</span>
+          <div class="field"><label for="f-company"><span data-i18n="f.company">公司</span> <span class="req">*</span></label><input id="f-company" required autocomplete="off"></div>
+          <div class="field"><label for="f-role"><span data-i18n="f.role">职位</span> <span class="req">*</span></label><input id="f-role" required autocomplete="off"></div>
+          <div class="field"><label for="f-location" data-i18n="f.location">地点</label><input id="f-location" list="dl-location" autocomplete="off" placeholder="新加坡 / 新山 / 吉隆坡" data-i18n-ph="ph.location"></div>
+          <div class="field"><span class="label" id="modeLabel" style="font-size:12.5px;font-weight:500" data-i18n="f.workMode">工作方式</span>
             <div class="mode-pick" id="modePick" role="group" aria-labelledby="modeLabel"></div>
           </div>
-          <div class="field"><span class="label" id="typeLabel" style="font-size:12.5px;font-weight:500">工作类型</span>
+          <div class="field"><span class="label" id="typeLabel" style="font-size:12.5px;font-weight:500" data-i18n="f.jobType">工作类型</span>
             <div class="type-row">
               <div class="mode-pick" id="typePick" role="group" aria-labelledby="typeLabel"></div>
-              <span class="months" id="monthsBox" hidden><input id="f-contractMonths" type="number" min="1" max="120" step="1" inputmode="numeric" placeholder="几" aria-label="合同期（月）"><span aria-hidden="true">个月</span></span>
+              <span class="months" id="monthsBox" hidden><input id="f-contractMonths" type="number" min="1" max="120" step="1" inputmode="numeric" placeholder="几" aria-label="合同期（月）" data-i18n-ph="months.ph" data-i18n-aria="months.aria"><span aria-hidden="true" data-i18n="months.unit">个月</span></span>
             </div>
           </div>
-          <div class="field"><label for="f-channel">渠道</label><input id="f-channel" list="dl-channel" autocomplete="off" placeholder="JobStreet / LinkedIn / 猎头"></div>
-          <div class="field"><label for="f-salary">薪资范围</label><input id="f-salary" autocomplete="off" placeholder="例：SGD 5,000–6,500 / 月"></div>
-          <div class="field"><label for="f-appliedAt">投递日期</label><input id="f-appliedAt" type="date"><span class="hint">选「已投递 / Review」时自动填今天，选其他状态会清空</span></div>
-          <div class="field full"><label for="f-url">职位链接</label>
-            <div class="url-row"><input id="f-url" type="url" autocomplete="off" placeholder="https://"><a class="btn" id="urlOpen" target="_blank" rel="noopener noreferrer" hidden>打开 ↗</a></div>
+          <div class="field"><label for="f-channel" data-i18n="f.channel">渠道</label><input id="f-channel" list="dl-channel" autocomplete="off" placeholder="JobStreet / LinkedIn / 猎头" data-i18n-ph="ph.channel"></div>
+          <div class="field"><label for="f-salary" data-i18n="f.salary">薪资范围</label><input id="f-salary" autocomplete="off" placeholder="例：SGD 5,000–6,500 / 月" data-i18n-ph="ph.salary"></div>
+          <div class="field"><label for="f-appliedAt" data-i18n="f.appliedAt">投递日期</label><input id="f-appliedAt" type="date"><span class="hint" data-i18n="hint.appliedAt">选「已投递 / Review」时自动填今天，选其他状态会清空</span></div>
+          <div class="field full"><label for="f-url" data-i18n="f.url">职位链接</label>
+            <div class="url-row"><input id="f-url" type="url" autocomplete="off" placeholder="https://"><a class="btn" id="urlOpen" target="_blank" rel="noopener noreferrer" hidden data-i18n="url.open">打开 ↗</a></div>
           </div>
         </div>
       </div>
       <div class="fs">
-        <div class="fs-title">材料与联系人</div>
+        <div class="fs-title" data-i18n="fs.material">材料与联系人</div>
         <div class="grid2">
-          <div class="field"><label for="f-resume">用的简历</label>
+          <div class="field"><label for="f-resume" data-i18n="f.resume">用的简历</label>
             <select id="f-resume">
-              <option value="">未选</option>
-              <option>英文简历</option>
-              <option>ATS 版简历</option>
-              <option>中文简历</option>
-              <option>其他</option>
+              <option value="" data-i18n="resume.none">未选</option>
+              <option value="英文简历" data-i18n="resume.en">英文简历</option>
+              <option value="ATS 版简历" data-i18n="resume.ats">ATS 版简历</option>
+              <option value="中文简历" data-i18n="resume.zh">中文简历</option>
+              <option value="其他" data-i18n="resume.other">其他</option>
             </select>
           </div>
-          <div class="field"><label for="f-contact">联系人</label><input id="f-contact" autocomplete="off" placeholder="HR / 猎头名字、Email"></div>
+          <div class="field"><label for="f-contact" data-i18n="f.contact">联系人</label><input id="f-contact" autocomplete="off" placeholder="HR / 猎头名字、Email" data-i18n-ph="ph.contact"></div>
         </div>
       </div>
       <div class="fs">
-        <div class="fs-title">下一步</div>
+        <div class="fs-title" data-i18n="fs.next">下一步</div>
         <div class="grid2">
-          <div class="field"><label for="f-nextStep">要做什么</label><input id="f-nextStep" autocomplete="off" placeholder="例：二面（技术）、跟进 HR"></div>
-          <div class="field"><label for="f-nextDate">日期</label><input id="f-nextDate" type="date"></div>
-          <div class="field full"><label for="f-notes">备注</label><textarea id="f-notes" placeholder="JD 重点、面试问到的题、对方的反馈…"></textarea></div>
+          <div class="field"><label for="f-nextStep" data-i18n="f.nextStep">要做什么</label><input id="f-nextStep" autocomplete="off" placeholder="例：二面（技术）、跟进 HR" data-i18n-ph="ph.nextStep"></div>
+          <div class="field"><label for="f-nextDate" data-i18n="f.nextDate">日期</label><input id="f-nextDate" type="date"></div>
+          <div class="field full"><label for="f-notes" data-i18n="f.notes">备注</label><textarea id="f-notes" placeholder="JD 重点、面试问到的题、对方的反馈…" data-i18n-ph="ph.notes"></textarea></div>
         </div>
       </div>
       <div class="fs" id="historyBox" hidden>
-        <div class="fs-title">状态记录</div>
+        <div class="fs-title" data-i18n="fs.history">状态记录</div>
         <ul class="timeline" id="timeline"></ul>
       </div>
     </div>
@@ -467,29 +468,21 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       <span class="err" id="formErr"></span>
       <span class="spacer"></span>
       <button type="button" class="btn" id="cancelBtn">取消</button>
-      <button type="submit" class="btn primary" id="saveBtn">保存</button>
+      <button type="submit" class="btn primary" id="saveBtn" data-i18n="btn.save">保存</button>
     </div>
   </form>
 </dialog>
 
-<datalist id="dl-location"><option value="新加坡"><option value="新山"><option value="吉隆坡"><option value="槟城"><option value="远程"></datalist>
-<datalist id="dl-channel"><option value="JobStreet"><option value="LinkedIn"><option value="公司官网"><option value="猎头"><option value="内推"><option value="Email"><option value="MyCareersFuture"></datalist>
+<datalist id="dl-location"></datalist>
+<datalist id="dl-channel"></datalist>
 
 <div class="toast" id="toast" hidden></div>
 
 <script>
 (() => {
-  const STAGES = [
-    { k: 'wish', n: '想投' },
-    { k: 'applied', n: '已投递' },
-    { k: 'review', n: 'Review' },
-    { k: 'assess', n: '测评/笔试' },
-    { k: 'interview', n: '面试中' },
-    { k: 'offer', n: 'Offer' },
-    { k: 'rejected', n: '未通过' },
-    { k: 'closed', n: '已放弃' },
-  ];
-  const STAGE_NAME = Object.fromEntries(STAGES.map(s => [s.k, s.n]));
+  // 阶段的名字随语言变，见 I18N 里的 st.*
+  const STAGE_KEYS = ['wish', 'applied', 'review', 'assess', 'interview', 'offer', 'rejected', 'closed'];
+  const STAGES = STAGE_KEYS.map(k => ({ k }));
   const MODES = [
     { k: 'onsite', n: 'On-site' },
     { k: 'hybrid', n: 'Hybrid' },
@@ -504,19 +497,19 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   ];
   const DEFAULT_TYPE = 'fulltime';
   const MAX_MONTHS = 120;
-  const TYPE_NAME = Object.fromEntries(JOB_TYPES.map(t => [t.k, t.n]));
+  const TYPE_NAME = Object.fromEntries(JOB_TYPES.map(jt => [jt.k, jt.n]));
   const typeOf = a => TYPE_NAME[a && a.jobType] ? a.jobType : DEFAULT_TYPE;
   const monthsOf = a => typeOf(a) === 'contract' && Number(a.contractMonths) > 0 ? Number(a.contractMonths) : null;
-  // 卡片 / 列表上显示的文字：Full-time，Contract · 6 个月
-  const typeText = a => monthsOf(a) ? `${TYPE_NAME[typeOf(a)]} · ${monthsOf(a)} 个月` : TYPE_NAME[typeOf(a)];
+  // 卡片 / 列表上显示的文字：Full-time，Contract · 6 个月（English：Contract · 6 months）
+  const typeText = a => monthsOf(a) ? `${TYPE_NAME[typeOf(a)]} · ${t('months.text', { n: monthsOf(a) })}` : TYPE_NAME[typeOf(a)];
   const COLUMNS = [
-    { n: '想投', ks: ['wish'], drop: 'wish', st: 'wish' },
-    { n: '已投递', ks: ['applied'], drop: 'applied', st: 'applied' },
-    { n: 'Review', ks: ['review'], drop: 'review', st: 'review' },
-    { n: '测评/笔试', ks: ['assess'], drop: 'assess', st: 'assess' },
-    { n: '面试中', ks: ['interview'], drop: 'interview', st: 'interview' },
-    { n: 'Offer', ks: ['offer'], drop: 'offer', st: 'offer' },
-    { n: '已结束', ks: ['rejected', 'closed'], drop: 'rejected', st: 'closed' },
+    { n: 'st.wish', ks: ['wish'], drop: 'wish', st: 'wish' },
+    { n: 'st.applied', ks: ['applied'], drop: 'applied', st: 'applied' },
+    { n: 'st.review', ks: ['review'], drop: 'review', st: 'review' },
+    { n: 'st.assess', ks: ['assess'], drop: 'assess', st: 'assess' },
+    { n: 'st.interview', ks: ['interview'], drop: 'interview', st: 'interview' },
+    { n: 'st.offer', ks: ['offer'], drop: 'offer', st: 'offer' },
+    { n: 'col.ended', ks: ['rejected', 'closed'], drop: 'rejected', st: 'closed' },
   ];
   const COLL = 'applications';
   const STALE_DAYS = 14;
@@ -547,9 +540,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   const today = () => new Date().toLocaleDateString('sv');
   const parseDay = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
   const daysSince = s => s ? Math.floor((parseDay(today()) - parseDay(String(s).slice(0, 10))) / 864e5) : null;
-  const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
-  const fmtMD = s => { const d = parseDay(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
-  const fmtWeek = s => '周' + WEEK[parseDay(s).getDay()];
+  const fmtMD = s => { const d = parseDay(s); return lang === 'en' ? `${d.getDate()}/${d.getMonth() + 1}` : `${d.getMonth() + 1}/${d.getDate()}`; };
+  const fmtWeek = s => parseDay(s).toLocaleDateString(LOCALE(), { weekday: 'short' });
   const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
   // 创建时间存的是 UTC 的 ISO 时间，显示成本地日期；导入的怪格式就取前 10 个字符
   const createdDay = a => { const d = new Date(a.createdAt || ''); return isNaN(d) ? String(a.createdAt || '').slice(0, 10) : d.toLocaleDateString('sv'); };
@@ -562,10 +554,187 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   const lastActivity = a => { const v = viewsOf(a); const l = lastChange(a); return v.length && (!l || v[v.length - 1] > String(l).slice(0, 10)) ? v[v.length - 1] : l; };
   const sortDays = list => [...list].sort();
 
+  // ---------- 多语言：中文 / English ----------
+  // 值可以是字符串（{name} 占位）或函数（英文要处理单复数时用）。缺的 key 退回中文。
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const I18N = {
+    zh: {
+      'app.title': '求职投递看板', 'app.sub': '记下每一份投递，跟进每一个阶段。拖动卡片即可改状态。',
+      'lang.btn': 'EN', 'lang.aria': 'Switch to English（切换到英文）',
+      'up.btn': '接下来', 'info.btn': '数据与备份', 'add.btn': '＋ 新增投递',
+      'aria.summary': '投递概况', 'aria.funnel': '按阶段筛选', 'aria.view': '视图', 'close': '关闭',
+      'search.ph': '搜索公司、职位、备注…', 'search.aria': '搜索',
+      'filter.locAria': '按地点筛选', 'filter.modeAria': '按工作方式筛选', 'filter.typeAria': '按工作类型筛选',
+      'filter.allLoc': '全部地点', 'filter.allMode': '全部方式', 'filter.allType': '全部类型', 'filter.clear': '清除筛选',
+      'filter.option': '{name}（{n}）',
+      'view.board': '看板', 'view.list': '列表',
+      'loading.title': '正在读取投递记录…', 'loading.text': '正在连接本地 SQLite 数据库。',
+      'up.empty': '给投递填上「下一步」和日期，面试、笔试、跟进提醒都会排在这里。',
+      'info.backupTitle': '备份与导出', 'info.backup': '导出备份', 'info.import': '导入备份', 'info.csv': '导出 CSV',
+      'info.backupNote': '「导出备份」得到一个 .json 文件，换电脑或误删时用「导入备份」恢复；CSV 可以用 Excel 打开。',
+      'info.whereTitle': '数据保存在哪',
+      'info.whereText': '记录存在本机的 SQLite 数据库文件里，不联网、不上传。换浏览器也能看到同样的记录。启动窗口关掉后就无法保存，重新双击「启动求职看板.command」即可。',
+      'info.stagesTitle': '阶段说明',
+      'info.stagesText': 'Review = 对方已经看过你的简历，卡片上可以直接点「+1 查看」记录被看了几次。有回音 = 进入测评、面试、Offer，或收到拒信。已投递 / Review 超过 14 天没有变化的卡片会标上「久无回音」，可以考虑跟进或归档。',
+      'db.path': '数据库：{p}',
+      'dlg.add': '新增投递', 'dlg.edit': '编辑投递',
+      'fs.status': '状态', 'fs.views': '简历被查看', 'fs.job': '职位', 'fs.material': '材料与联系人', 'fs.next': '下一步', 'fs.history': '状态记录',
+      'views.dateAria': '查看日期', 'views.add': '＋ 记一次查看',
+      'views.hint': 'JobStreet / LinkedIn 提示「雇主查看了你的简历」时记一次。「已投递」的投递记第一次查看会自动转到 Review。',
+      'views.note': '次 · 最近 {d}', 'views.noneNote': '次 · 还没有记录', 'views.delAria': '删除 {d} 这次查看', 'views.delTitle': '删除这一次',
+      'f.company': '公司', 'f.role': '职位', 'f.location': '地点', 'f.workMode': '工作方式', 'f.jobType': '工作类型',
+      'f.channel': '渠道', 'f.salary': '薪资范围', 'f.appliedAt': '投递日期', 'f.url': '职位链接', 'f.resume': '用的简历',
+      'f.contact': '联系人', 'f.nextStep': '要做什么', 'f.nextDate': '日期', 'f.notes': '备注', 'f.contractMonths': '合同月数',
+      'ph.location': '新加坡 / 新山 / 吉隆坡', 'ph.channel': 'JobStreet / LinkedIn / 猎头', 'ph.salary': '例：SGD 5,000–6,500 / 月',
+      'ph.contact': 'HR / 猎头名字、Email', 'ph.nextStep': '例：二面（技术）、跟进 HR', 'ph.notes': 'JD 重点、面试问到的题、对方的反馈…',
+      'hint.appliedAt': '选「已投递 / Review」时自动填今天，选其他状态会清空',
+      'months.ph': '几', 'months.aria': '合同期（月）', 'months.unit': '个月', 'months.text': '{n} 个月',
+      'url.open': '打开 ↗',
+      'resume.none': '未选', 'resume.en': '英文简历', 'resume.ats': 'ATS 版简历', 'resume.zh': '中文简历', 'resume.other': '其他',
+      'btn.delete': '删除', 'btn.confirmDelete': '再点一次确认删除', 'btn.cancel': '取消', 'btn.discard': '放弃修改', 'btn.save': '保存',
+      'st.wish': '想投', 'st.applied': '已投递', 'st.review': 'Review', 'st.assess': '测评/笔试', 'st.interview': '面试中',
+      'st.offer': 'Offer', 'st.rejected': '未通过', 'st.closed': '已放弃', 'col.ended': '已结束',
+      'backup.last': '上次导出备份：{d}', 'backup.never': '还没有导出过备份', 'backup.noRecords': '还没有记录', 'backup.stale': '已经 {n} 天没导出备份了',
+      'm.sent': '已投递', 'm.sentNote': '近 7 天 {n} 份', 'm.active': '进行中', 'm.activeNote': '已投递 · Review · 测评 · 面试',
+      'm.viewed': '简历被查看', 'm.viewedNote': '共被看 {n} 次', 'm.none': '还没有记录', 'm.replied': '有回音', 'm.notSent': '还没有投递',
+      'm.interviews': '拿到面试', 'm.interviewsNote': '含已到 Offer 的', 'm.offer': 'Offer', 'm.offerNone': '加油', 'sep': '、',
+      'funnel.all': '全部',
+      'up.urgent': '{n} 项今天到期或已过期', 'up.count': '{n} 项待办', 'up.none': '没有待办',
+      'up.overdue': '已过 {n} 天 · {c}', 'up.today': '今天 · {c}', 'up.follow': '跟进',
+      'card.aria': '{c} {r}，{s}', 'card.noCompany': '未填公司', 'card.appliedToday': '今天投递', 'card.appliedDays': '投递 {n} 天',
+      'card.views': '被查看 {n} 次', 'card.lastView': '最近一次：{d}', 'card.plusOneTitle': '对方又看了一次简历（记今天）',
+      'card.plusOneAria': '{c} 简历被查看 +1', 'card.plusOne': '+1 查看', 'card.stale': '久无回音 · {n} 天没变化', 'card.next': '下一步',
+      'empty.title': '还没有投递记录', 'empty.text': '点右上角「新增投递」记下第一份申请。填好状态和下一步，之后在这里拖动卡片推进阶段。',
+      'empty.readonly': '投递记录添加后会显示在这里。',
+      'nomatch.title': '没有符合条件的投递', 'nomatch.text': '换个关键词、地点或工作方式，或者清除筛选看全部。',
+      'col.drop': '拖到这里', 'col.none': '暂无',
+      'th.company': '公司 / 职位', 'th.status': '状态', 'th.mode': '方式', 'th.type': '类型', 'th.location': '地点', 'th.channel': '渠道',
+      'th.applied': '投递日期', 'th.created': '创建时间', 'th.views': '被查看', 'th.lastChange': '状态更新',
+      'td.views': '{n} 次', 'td.daysAgo': '{n} 天前',
+      'sort.click': '点击排序', 'sort.desc': '再点一次降序', 'sort.reset': '再点一次恢复默认排序（最新创建在前）',
+      'err.http': '服务返回 {s}', 'err.offline': '连不上本地服务。请双击文件夹里的「启动求职看板.command」，然后在它打开的网址里使用看板。',
+      'err.goneHint': '提示：这条记录已经在别的标签页删除了。', 'err.changedHint': '提示：这条记录刚在别的标签页改过，保存时会自动合并两边的修改。',
+      'err.goneElsewhere': '这条记录已经在别处删除了。', 'err.busy': '别的标签页一直在改这条记录，请稍后再试。',
+      'err.goneNotSaved': '这条记录已经在别的标签页删除了，你的修改没有保存。',
+      'err.clash': '别的标签页也改了：{list}。现在显示的是你填的，确认后再点一次保存。', 'err.clashItem': '{l}（那边是「{v}」）', 'err.emptyValue': '（空）',
+      'err.required': '公司和职位必须填写。', 'err.months': '合同月数要填 1–{max} 的整数，不确定可以留空。',
+      'err.unsaved': '有修改还没保存：点「保存」，或再点一次「放弃修改」关闭。',
+      'toast.moveFail': '没改成：{e}', 'toast.viewFail': '没记上：{e}', 'toast.viewed': '{c}：简历被查看第 {n} 次', 'toast.toReview': ' · 已转到 Review',
+      'toast.saved': '已保存', 'toast.savedMerged': '已保存（同时保留了别的标签页的修改）', 'toast.added': '已添加：{c}',
+      'toast.saveFail': '没保存成功：{e}', 'toast.deleted': '已删除：{c}', 'toast.deleteFail': '没删除成功：{e}', 'toast.backup': '备份已导出',
+      'import.done': '导入完成：新增 {a} 条，更新 {u} 条', 'import.unchanged': '，{n} 条已是最新', 'import.skipped': '，跳过 {n} 条（看板里的更新或格式不对）',
+      'import.fail': '导入失败：{e}', 'import.badFile': '请选择本看板导出的 .json 备份文件。',
+      'csv.salary': '薪资', 'csv.views': '被查看次数', 'csv.resume': '简历', 'csv.nextStep': '下一步', 'csv.nextDate': '下一步日期', 'csv.url': '链接',
+      'file.csv': '求职投递-{d}.csv', 'file.backup': '求职投递备份-{d}.json',
+    },
+    en: {
+      'app.title': 'Job Application Tracker', 'app.sub': 'Log every application and follow up on every stage. Drag a card to change its status.',
+      'lang.btn': '中文', 'lang.aria': '切换到中文 (Switch to Chinese)',
+      'up.btn': 'Up next', 'info.btn': 'Data & backup', 'add.btn': '+ Add application',
+      'aria.summary': 'Overview', 'aria.funnel': 'Filter by stage', 'aria.view': 'View', 'close': 'Close',
+      'search.ph': 'Search company, role, notes…', 'search.aria': 'Search',
+      'filter.locAria': 'Filter by location', 'filter.modeAria': 'Filter by work mode', 'filter.typeAria': 'Filter by job type',
+      'filter.allLoc': 'All locations', 'filter.allMode': 'All work modes', 'filter.allType': 'All job types', 'filter.clear': 'Clear filters',
+      'filter.option': '{name} ({n})',
+      'view.board': 'Board', 'view.list': 'List',
+      'loading.title': 'Loading applications…', 'loading.text': 'Connecting to the local SQLite database.',
+      'up.empty': 'Give an application a next step and a date, and interviews, tests and follow-ups line up here.',
+      'info.backupTitle': 'Backup & export', 'info.backup': 'Export backup', 'info.import': 'Import backup', 'info.csv': 'Export CSV',
+      'info.backupNote': 'Export backup saves a .json file; use Import backup to restore it on a new computer or after deleting something. The CSV opens in Excel.',
+      'info.whereTitle': 'Where your data lives',
+      'info.whereText': 'Applications are stored in a SQLite file on this computer. Nothing goes online, and every browser sees the same data. Once the launcher window is closed nothing can be saved; double-click 启动求职看板.command (or .bat) to start it again.',
+      'info.stagesTitle': 'About the stages',
+      'info.stagesText': 'Review = the employer has seen your profile; click "+1 view" on the card to count how often. Reply rate counts applications that reached an assessment, interview or offer, or got a rejection. Applied / Review cards with no change for 14 days are flagged "No reply", so you can follow up or close them.',
+      'db.path': 'Database: {p}',
+      'dlg.add': 'Add application', 'dlg.edit': 'Edit application',
+      'fs.status': 'Status', 'fs.views': 'Profile views', 'fs.job': 'Job', 'fs.material': 'Resume & contact', 'fs.next': 'Next step', 'fs.history': 'Status history',
+      'views.dateAria': 'View date', 'views.add': '+ Log a view',
+      'views.hint': 'Log one when JobStreet / LinkedIn says an employer viewed your profile. The first view moves an Applied application to Review.',
+      'views.note': ({ n, d }) => `${n === 1 ? 'view' : 'views'} · last ${d}`, 'views.noneNote': 'views · none yet',
+      'views.delAria': 'Remove the view on {d}', 'views.delTitle': 'Remove this view',
+      'f.company': 'Company', 'f.role': 'Role', 'f.location': 'Location', 'f.workMode': 'Work mode', 'f.jobType': 'Job type',
+      'f.channel': 'Channel', 'f.salary': 'Salary range', 'f.appliedAt': 'Applied on', 'f.url': 'Job link', 'f.resume': 'Resume used',
+      'f.contact': 'Contact', 'f.nextStep': 'What to do', 'f.nextDate': 'Date', 'f.notes': 'Notes', 'f.contractMonths': 'Contract months',
+      'ph.location': 'Singapore / Johor Bahru / Kuala Lumpur', 'ph.channel': 'JobStreet / LinkedIn / recruiter', 'ph.salary': 'e.g. SGD 5,000–6,500 / month',
+      'ph.contact': 'HR or recruiter name, email', 'ph.nextStep': 'e.g. 2nd interview (technical), follow up with HR', 'ph.notes': 'Key points of the JD, interview questions, feedback…',
+      'hint.appliedAt': 'Filled with today when you pick Applied / Review',
+      'months.ph': '?', 'months.aria': 'Contract length (months)', 'months.unit': 'months', 'months.text': ({ n }) => plural(n, 'month', 'months'),
+      'url.open': 'Open ↗',
+      'resume.none': 'Not set', 'resume.en': 'English resume', 'resume.ats': 'ATS resume', 'resume.zh': 'Chinese resume', 'resume.other': 'Other',
+      'btn.delete': 'Delete', 'btn.confirmDelete': 'Click again to delete', 'btn.cancel': 'Cancel', 'btn.discard': 'Discard changes', 'btn.save': 'Save',
+      'st.wish': 'Wishlist', 'st.applied': 'Applied', 'st.review': 'Review', 'st.assess': 'Assessment', 'st.interview': 'Interviewing',
+      'st.offer': 'Offer', 'st.rejected': 'Rejected', 'st.closed': 'Withdrawn', 'col.ended': 'Closed',
+      'backup.last': 'Last backup: {d}', 'backup.never': 'Never backed up', 'backup.noRecords': 'No applications yet',
+      'backup.stale': ({ n }) => `No backup for ${plural(n, 'day', 'days')}`,
+      'm.sent': 'Applied', 'm.sentNote': '{n} in the last 7 days', 'm.active': 'In progress', 'm.activeNote': 'Applied · Review · Assessment · Interview',
+      'm.viewed': 'Profiles viewed', 'm.viewedNote': ({ n }) => `${plural(n, 'view', 'views')} in total`, 'm.none': 'None yet',
+      'm.replied': 'Reply rate', 'm.notSent': 'Nothing sent yet',
+      'm.interviews': 'Interviews', 'm.interviewsNote': 'Including offers', 'm.offer': 'Offers', 'm.offerNone': 'Keep going', 'sep': ', ',
+      'funnel.all': 'All',
+      'up.urgent': '{n} due today or overdue', 'up.count': '{n} to do', 'up.none': 'Nothing to do',
+      'up.overdue': ({ n, c }) => `${plural(n, 'day', 'days')} overdue · ${c}`, 'up.today': 'Today · {c}', 'up.follow': 'Follow up',
+      'card.aria': '{c} {r}, {s}', 'card.noCompany': 'No company', 'card.appliedToday': 'Applied today', 'card.appliedDays': 'Applied {n}d ago',
+      'card.views': ({ n }) => `Viewed ${n}×`, 'card.lastView': 'Last: {d}', 'card.plusOneTitle': 'They viewed your profile again (logs today)',
+      'card.plusOneAria': '{c}: profile viewed +1', 'card.plusOne': '+1 view', 'card.stale': ({ n }) => `No reply · no change for ${plural(n, 'day', 'days')}`, 'card.next': 'Next step',
+      'empty.title': 'No applications yet', 'empty.text': 'Click "Add application" at the top right to log your first one. Set its status and next step, then drag the card along as it moves forward.',
+      'empty.readonly': 'Applications show up here once they are added.',
+      'nomatch.title': 'No matching applications', 'nomatch.text': 'Try another keyword, location or work mode, or clear the filters to see everything.',
+      'col.drop': 'Drop here', 'col.none': 'None',
+      'th.company': 'Company / Role', 'th.status': 'Status', 'th.mode': 'Mode', 'th.type': 'Type', 'th.location': 'Location', 'th.channel': 'Channel',
+      'th.applied': 'Applied', 'th.created': 'Created', 'th.views': 'Views', 'th.lastChange': 'Last update',
+      'td.views': '{n}', 'td.daysAgo': '{n}d ago',
+      'sort.click': 'Click to sort', 'sort.desc': 'Click again to sort descending', 'sort.reset': 'Click again for the default order (newest first)',
+      'err.http': 'The server returned {s}', 'err.offline': "Can't reach the local server. Double-click 启动求职看板.command (or .bat) in the folder, then use the board at the address it opens.",
+      'err.goneHint': 'Note: this application was deleted in another tab.', 'err.changedHint': 'Note: this application was just changed in another tab; saving merges both sets of changes.',
+      'err.goneElsewhere': 'This application was deleted somewhere else.', 'err.busy': 'Another tab keeps changing this application. Try again in a moment.',
+      'err.goneNotSaved': 'This application was deleted in another tab, so your changes were not saved.',
+      'err.clash': 'Another tab changed this too: {list}. The form shows your values; click Save again to keep them.', 'err.clashItem': '{l} (there: "{v}")', 'err.emptyValue': '(empty)',
+      'err.required': 'Company and role are required.', 'err.months': 'Contract length must be a whole number of months from 1 to {max}, or left empty.',
+      'err.unsaved': 'You have unsaved changes: click Save, or click Discard changes again to close.',
+      'toast.moveFail': 'Not moved: {e}', 'toast.viewFail': 'Not logged: {e}', 'toast.viewed': '{c}: profile view #{n}', 'toast.toReview': ' · moved to Review',
+      'toast.saved': 'Saved', 'toast.savedMerged': 'Saved (kept the changes from another tab too)', 'toast.added': 'Added: {c}',
+      'toast.saveFail': 'Not saved: {e}', 'toast.deleted': 'Deleted: {c}', 'toast.deleteFail': 'Not deleted: {e}', 'toast.backup': 'Backup exported',
+      'import.done': 'Imported: {a} added, {u} updated', 'import.unchanged': ', {n} already up to date', 'import.skipped': ', {n} skipped (newer on the board, or malformed)',
+      'import.fail': 'Import failed: {e}', 'import.badFile': 'Choose a .json backup exported from this board.',
+      'csv.salary': 'Salary', 'csv.views': 'Profile views', 'csv.resume': 'Resume', 'csv.nextStep': 'Next step', 'csv.nextDate': 'Next step date', 'csv.url': 'Link',
+      'file.csv': 'job-applications-{d}.csv', 'file.backup': 'job-applications-backup-{d}.json',
+    },
+  };
+  const LANGS = ['zh', 'en'];
+  let lang = 'zh';
+  try { lang = localStorage.getItem('jt-lang') || ''; } catch {}
+  if (!LANGS.includes(lang)) lang = /^zh\b/i.test(navigator.language || '') ? 'zh' : 'en';
+  const LOCALE = () => lang === 'en' ? 'en-GB' : 'zh-CN';
+  function t(key, vars = {}) {
+    const v = I18N[lang][key] ?? I18N.zh[key] ?? key;
+    return typeof v === 'function' ? v(vars) : v.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
+  }
+  const stageName = k => STAGE_KEYS.includes(k) ? t('st.' + k) : k;
+  // 存进数据库的值不随语言变（换语言不改数据），只翻译显示出来的文字
+  const REGION_EN = { 新加坡: 'Singapore', 新山: 'Johor Bahru', 吉隆坡: 'Kuala Lumpur', 槟城: 'Penang', 远程: 'Remote' };
+  const regionLabel = r => lang === 'en' ? REGION_EN[r] || r : r;
+  const RESUME_KEY = { 英文简历: 'resume.en', 'ATS 版简历': 'resume.ats', 中文简历: 'resume.zh', 其他: 'resume.other' };
+  const resumeLabel = v => RESUME_KEY[v] ? t(RESUME_KEY[v]) : v;
+  const SUGGEST = {
+    zh: { location: ['新加坡', '新山', '吉隆坡', '槟城', '远程'], channel: ['JobStreet', 'LinkedIn', '公司官网', '猎头', '内推', 'Email', 'MyCareersFuture'] },
+    en: { location: ['Singapore', 'Johor Bahru', 'Kuala Lumpur', 'Penang', 'Remote'], channel: ['JobStreet', 'LinkedIn', 'Company website', 'Recruiter', 'Referral', 'Email', 'MyCareersFuture'] },
+  };
+  // 静态文字：data-i18n 换 textContent，data-i18n-ph / -aria / -title 换对应属性
+  function applyStatic() {
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+    document.title = t('app.title');
+    for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+    for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
+    for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+    for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
+    const lb = $('langBtn'); lb.textContent = t('lang.btn'); lb.setAttribute('aria-label', t('lang.aria')); lb.title = t('lang.aria');
+    for (const [id, key] of [['dl-location', 'location'], ['dl-channel', 'channel']]) $(id).replaceChildren(...SUGGEST[lang][key].map(v => h('option', { value: v })));
+  }
+
   let toastTimer;
   function toast(msg) {
-    const t = $('toast'); t.textContent = msg; t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+    const el = $('toast'); el.textContent = msg; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
   }
   function banner(msg) { const b = $('banner'); b.textContent = msg || ''; b.hidden = !msg; }
 
@@ -593,7 +762,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       if (filter.mode && modeOf(a) !== filter.mode) return false;
       if (filter.type && typeOf(a) !== filter.type) return false;
       if (q) {
-        const hay = [a.company, a.role, a.location, MODE_NAME[modeOf(a)], typeText(a), a.channel, a.notes, a.contact, a.nextStep, a.salary].join(' ').toLowerCase();
+        const hay = [a.company, a.role, a.location, regionLabel(regionOf(a.location)), MODE_NAME[modeOf(a)], typeText(a), a.channel, a.notes, a.contact, a.nextStep, a.salary].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -610,11 +779,11 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     $('exportBtn').disabled = !apps.length;
     $('backupBtn').disabled = !apps.length;
     let lb = null; try { lb = localStorage.getItem(BACKUP_KEY); } catch {}
-    $('lastBackup').textContent = lb ? `上次导出备份：${lb.slice(0, 10)}` : (apps.length ? '还没有导出过备份' : '还没有记录');
+    $('lastBackup').textContent = lb ? t('backup.last', { d: lb.slice(0, 10) }) : t(apps.length ? 'backup.never' : 'backup.noRecords');
     // 有记录但从没备份、或超过 14 天没备份：按钮上亮个小点提醒
     const stale = apps.length > 0 && (!lb || daysSince(lb.slice(0, 10)) > STALE_DAYS);
     $('infoBtn').classList.toggle('nudge', stale);
-    $('infoBtn').title = stale ? (lb ? `已经 ${daysSince(lb.slice(0, 10))} 天没导出备份了` : '还没有导出过备份') : '';
+    $('infoBtn').title = stale ? (lb ? t('backup.stale', { n: daysSince(lb.slice(0, 10)) }) : t('backup.never')) : '';
   }
 
   function metric(label, value, note) {
@@ -631,12 +800,12 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const thisWeek = sent.filter(a => isDay(a.appliedAt) && daysSince(a.appliedAt) <= 6 && daysSince(a.appliedAt) >= 0);
     const rate = sent.length ? Math.round(replied.length / sent.length * 100) + '%' : '—';
     $('summary').replaceChildren(
-      metric('已投递', sent.length, `近 7 天 ${thisWeek.length} 份`),
-      metric('进行中', active.length, '已投递 · Review · 测评 · 面试'),
-      metric('简历被查看', viewed.length, totalViews ? `共被看 ${totalViews} 次` : '还没有记录'),
-      metric('有回音', rate, sent.length ? `${replied.length} / ${sent.length}` : '还没有投递'),
-      metric('拿到面试', interviews.length, '含已到 Offer 的'),
-      metric('Offer', offers.length, offers.length ? offers.map(o => o.company).join('、') : '加油'),
+      metric(t('m.sent'), sent.length, t('m.sentNote', { n: thisWeek.length })),
+      metric(t('m.active'), active.length, t('m.activeNote')),
+      metric(t('m.viewed'), viewed.length, totalViews ? t('m.viewedNote', { n: totalViews }) : t('m.none')),
+      metric(t('m.replied'), rate, sent.length ? `${replied.length} / ${sent.length}` : t('m.notSent')),
+      metric(t('m.interviews'), interviews.length, t('m.interviewsNote')),
+      metric(t('m.offer'), offers.length, offers.length ? offers.map(o => o.company).join(t('sep')) : t('m.offerNone')),
     );
   }
 
@@ -645,12 +814,12 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const counts = Object.fromEntries(STAGES.map(s => [s.k, 0]));
     base.forEach(a => { if (counts[a.status] != null) counts[a.status]++; });
     const all = h('button', { class: 'stage-chip', type: 'button', 'aria-pressed': String(!filter.stage), onclick: () => { filter.stage = null; render(); } },
-      h('span', { text: '全部' }), h('span', { class: 'n', text: base.length }));
+      h('span', { text: t('funnel.all') }), h('span', { class: 'n', text: base.length }));
     all.style.setProperty('--c', 'var(--accent)');
     $('funnel').replaceChildren(all, ...STAGES.map(s =>
       h('button', { class: 'stage-chip', type: 'button', 'data-st': s.k, 'aria-pressed': String(filter.stage === s.k),
         onclick: () => { filter.stage = filter.stage === s.k ? null : s.k; render(); } },
-        h('span', { class: 'dot' }), h('span', { text: s.n }), h('span', { class: 'n', text: counts[s.k] }))));
+        h('span', { class: 'dot' }), h('span', { text: stageName(s.k) }), h('span', { class: 'n', text: counts[s.k] }))));
   }
 
   function renderLocFilter() {
@@ -659,7 +828,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     apps.forEach(a => { const r = regionOf(a.location); if (r) n[r] = (n[r] || 0) + 1; });
     const locs = Object.keys(n).sort((x, y) => n[y] - n[x] || x.localeCompare(y));
     if (filter.loc && !locs.includes(filter.loc)) filter.loc = '';
-    sel.replaceChildren(h('option', { value: '', text: '全部地点' }), ...locs.map(l => h('option', { value: l, text: `${l}（${n[l]}）` })));
+    sel.replaceChildren(h('option', { value: '', text: t('filter.allLoc') }), ...locs.map(l => h('option', { value: l, text: t('filter.option', { name: regionLabel(l), n: n[l] }) })));
     sel.value = filter.loc;
   }
 
@@ -667,15 +836,15 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const n = {};
     apps.forEach(a => { const m = modeOf(a); n[m] = (n[m] || 0) + 1; });
     const sel = $('modeFilter');
-    sel.replaceChildren(h('option', { value: '', text: '全部方式' }), ...MODES.map(m => h('option', { value: m.k, text: `${m.n}（${n[m.k] || 0}）` })));
+    sel.replaceChildren(h('option', { value: '', text: t('filter.allMode') }), ...MODES.map(m => h('option', { value: m.k, text: t('filter.option', { name: m.n, n: n[m.k] || 0 }) })));
     sel.value = filter.mode;
   }
 
   function renderTypeFilter() {
     const n = {};
-    apps.forEach(a => { const t = typeOf(a); n[t] = (n[t] || 0) + 1; });
+    apps.forEach(a => { const k = typeOf(a); n[k] = (n[k] || 0) + 1; });
     const sel = $('typeFilter');
-    sel.replaceChildren(h('option', { value: '', text: '全部类型' }), ...JOB_TYPES.map(t => h('option', { value: t.k, text: `${t.n}（${n[t.k] || 0}）` })));
+    sel.replaceChildren(h('option', { value: '', text: t('filter.allType') }), ...JOB_TYPES.map(jt => h('option', { value: jt.k, text: t('filter.option', { name: jt.n, n: n[jt.k] || 0 }) })));
     sel.value = filter.type;
   }
 
@@ -685,15 +854,15 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const urgent = list.filter(a => daysSince(a.nextDate) >= 0).length;   // 今天到期或已过期
     $('upCount').textContent = list.length; $('upCount').hidden = !list.length;
     $('upBtn').classList.toggle('urgent', urgent > 0);
-    $('upBtn').title = urgent ? `${urgent} 项今天到期或已过期` : list.length ? `${list.length} 项待办` : '没有待办';
+    $('upBtn').title = urgent ? t('up.urgent', { n: urgent }) : list.length ? t('up.count', { n: list.length }) : t('up.none');
     $('upEmpty').hidden = list.length > 0;
     $('upcoming').replaceChildren(...list.map(a => {
       const d = daysSince(a.nextDate);
       const cls = 'up-item' + (d > 0 ? ' overdue' : d === 0 ? ' today' : '');
-      const sub = d > 0 ? `已过 ${d} 天 · ${a.company}` : d === 0 ? `今天 · ${a.company}` : `${fmtWeek(a.nextDate)} · ${a.company}`;
+      const sub = d > 0 ? t('up.overdue', { n: d, c: a.company }) : d === 0 ? t('up.today', { c: a.company }) : `${fmtWeek(a.nextDate)} · ${a.company}`;
       return h('li', { class: cls, tabindex: '0', role: 'button', onclick: () => openFromDrawer(a), onkeydown: e => activate(e, () => openFromDrawer(a)) },
-        h('div', { class: 'up-date' }, h('b', { text: parseDay(a.nextDate).getDate() }), `${parseDay(a.nextDate).getMonth() + 1}月`),
-        h('div', { class: 'up-text' }, h('div', { class: 't', text: a.nextStep || '跟进' }), h('div', { class: 's', text: sub })));
+        h('div', { class: 'up-date' }, h('b', { text: parseDay(a.nextDate).getDate() }), parseDay(a.nextDate).toLocaleDateString(LOCALE(), { month: 'short' })),
+        h('div', { class: 'up-text' }, h('div', { class: 't', text: a.nextStep || t('up.follow') }), h('div', { class: 's', text: sub })));
     }));
   }
 
@@ -706,24 +875,24 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const stale = HAS_APPLIED.includes(a.status) && daysSince(lastActivity(a)) >= STALE_DAYS;
     const nViews = viewsOf(a).length;
     const card = h('div', { class: 'card', 'data-st': a.status, tabindex: '0', role: 'button', draggable: canWrite ? 'true' : null,
-      'aria-label': `${a.company} ${a.role}，${STAGE_NAME[a.status] || ''}`,
+      'aria-label': t('card.aria', { c: a.company, r: a.role, s: stageName(a.status) }),
       onclick: () => openForm(a), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openForm(a); } } },
-      h('div', { class: 'co', text: a.company || '未填公司' }),
+      h('div', { class: 'co', text: a.company || t('card.noCompany') }),
       a.role ? h('div', { class: 'role', text: a.role }) : null,
       h('div', { class: 'meta' },
-        a.status === 'rejected' || a.status === 'closed' ? h('span', { class: 'pill', 'data-st': a.status, text: STAGE_NAME[a.status] }) : null,
+        a.status === 'rejected' || a.status === 'closed' ? h('span', { class: 'pill', 'data-st': a.status, text: stageName(a.status) }) : null,
         modeOf(a) !== DEFAULT_MODE ? h('span', { class: 'tag mode-tag', text: MODE_NAME[modeOf(a)] }) : null,
         typeOf(a) !== DEFAULT_TYPE ? h('span', { class: 'tag type-tag', text: typeText(a) }) : null,
         a.location ? h('span', { class: 'tag', text: a.location }) : null,
         a.channel ? h('span', { class: 'tag', text: a.channel }) : null,
-        isDay(a.appliedAt) && a.status !== 'wish' ? h('span', { class: 'tag mono', text: since === 0 ? '今天投递' : `投递 ${since} 天` }) : null,
-        nViews ? h('span', { class: 'tag views-tag', title: '最近一次：' + viewsOf(a)[nViews - 1], text: `被查看 ${nViews} 次` }) : null,
-        canWrite && HAS_APPLIED.includes(a.status) ? h('button', { class: 'view-add', type: 'button', title: '对方又看了一次简历（记今天）', 'aria-label': `${a.company} 简历被查看 +1`,
-          onclick: e => { e.stopPropagation(); addView(a); }, onkeydown: e => e.stopPropagation(), ondragstart: e => e.preventDefault() }, '+1 查看') : null),
-      stale ? h('div', { class: 'flag', text: `久无回音 · ${daysSince(lastActivity(a))} 天没变化` }) : null,
+        isDay(a.appliedAt) && a.status !== 'wish' ? h('span', { class: 'tag mono', text: since === 0 ? t('card.appliedToday') : t('card.appliedDays', { n: since }) }) : null,
+        nViews ? h('span', { class: 'tag views-tag', title: t('card.lastView', { d: viewsOf(a)[nViews - 1] }), text: t('card.views', { n: nViews }) }) : null,
+        canWrite && HAS_APPLIED.includes(a.status) ? h('button', { class: 'view-add', type: 'button', title: t('card.plusOneTitle'), 'aria-label': t('card.plusOneAria', { c: a.company }),
+          onclick: e => { e.stopPropagation(); addView(a); }, onkeydown: e => e.stopPropagation(), ondragstart: e => e.preventDefault() }, t('card.plusOne')) : null),
+      stale ? h('div', { class: 'flag', text: t('card.stale', { n: daysSince(lastActivity(a)) }) }) : null,
       a.nextStep || isDay(a.nextDate) ? h('div', { class: 'next' + (isDay(a.nextDate) && daysSince(a.nextDate) > 0 && isOpen(a) ? ' overdue' : '') },
         isDay(a.nextDate) ? h('span', { class: 'when', text: `${fmtMD(a.nextDate)} ${fmtWeek(a.nextDate)}` }) : null,
-        h('span', { text: a.nextStep || '下一步' })) : null);
+        h('span', { text: a.nextStep || t('card.next') })) : null);
     if (canWrite) {
       card.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', a.id); e.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); });
       card.addEventListener('dragend', () => card.classList.remove('dragging'));
@@ -739,19 +908,19 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     if (!loaded) return;
     if (!apps.length) {
       box.replaceChildren(h('div', { class: 'state' },
-        h('h3', { text: '还没有投递记录' }),
-        h('p', { text: canWrite ? '点右上角「新增投递」记下第一份申请。填好状态和下一步，之后在这里拖动卡片推进阶段。' : '投递记录添加后会显示在这里。' }),
-        canWrite ? h('button', { class: 'btn primary', type: 'button', text: '＋ 新增投递', onclick: () => openForm(null) }) : null));
+        h('h3', { text: t('empty.title') }),
+        h('p', { text: t(canWrite ? 'empty.text' : 'empty.readonly') }),
+        canWrite ? h('button', { class: 'btn primary', type: 'button', text: t('add.btn'), onclick: () => openForm(null) }) : null));
       return;
     }
     const list = filtered();
     if (!list.length) {
-      box.replaceChildren(h('div', { class: 'state' }, h('h3', { text: '没有符合条件的投递' }), h('p', { text: '换个关键词、地点或工作方式，或者清除筛选看全部。' }),
-        h('button', { class: 'btn', type: 'button', text: '清除筛选', onclick: clearFilter })));
+      box.replaceChildren(h('div', { class: 'state' }, h('h3', { text: t('nomatch.title') }), h('p', { text: t('nomatch.text') }),
+        h('button', { class: 'btn', type: 'button', text: t('filter.clear'), onclick: clearFilter })));
       return;
     }
     if (view === 'board') {
-      const cols = filter.stage ? COLUMNS.filter(c => c.ks.includes(filter.stage)).map(c => ({ ...c, n: STAGE_NAME[filter.stage], st: filter.stage })) : COLUMNS;
+      const cols = filter.stage ? COLUMNS.filter(c => c.ks.includes(filter.stage)).map(c => ({ ...c, n: 'st.' + filter.stage, st: filter.stage })) : COLUMNS;
       box.replaceChildren(h('div', { class: 'board-scroll' }, h('div', { class: 'board' + (filter.stage ? ' single' : '') }, ...cols.map(col => columnFor(col, list)))));
     }
     else box.replaceChildren(tableFor(list));
@@ -759,9 +928,9 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
 
   function columnFor(col, list) {
     const items = list.filter(a => col.ks.includes(a.status)).sort(byUpdated);
-    const el = h('section', { class: 'col', 'data-st': col.st, 'aria-label': col.n },
-      h('div', { class: 'col-head' }, h('span', { class: 'name', text: col.n }), h('span', { class: 'n', text: items.length })),
-      ...(items.length ? items.map(cardFor) : [h('div', { class: 'col-empty', text: canWrite ? '拖到这里' : '暂无' })]));
+    const el = h('section', { class: 'col', 'data-st': col.st, 'aria-label': t(col.n) },
+      h('div', { class: 'col-head' }, h('span', { class: 'name', text: t(col.n) }), h('span', { class: 'n', text: items.length })),
+      ...(items.length ? items.map(cardFor) : [h('div', { class: 'col-empty', text: t(canWrite ? 'col.drop' : 'col.none') })]));
     if (canWrite) {
       el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drop'); });
       el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('drop'); });
@@ -780,26 +949,26 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   const MODE_ORDER = Object.fromEntries(MODES.map((m, i) => [m.k, i]));
   const txt = v => String(v || '').trim() || null;
   const TABLE_COLS = [
-    { k: 'company', t: '公司 / 职位', v: a => txt(`${a.company || ''} ${a.role || ''}`),
-      td: a => h('td', null, h('div', { class: 'co', text: a.company || '未填公司' }), h('div', { class: 'role', text: a.role || '' })) },
-    { k: 'status', t: '状态', v: a => STAGE_ORDER[a.status] ?? null,
-      td: a => h('td', null, h('span', { class: 'pill', 'data-st': a.status, text: STAGE_NAME[a.status] || a.status })) },
-    { k: 'workMode', t: '方式', v: a => MODE_ORDER[modeOf(a)],
+    { k: 'company', t: 'th.company', v: a => txt(`${a.company || ''} ${a.role || ''}`),
+      td: a => h('td', null, h('div', { class: 'co', text: a.company || t('card.noCompany') }), h('div', { class: 'role', text: a.role || '' })) },
+    { k: 'status', t: 'th.status', v: a => STAGE_ORDER[a.status] ?? null,
+      td: a => h('td', null, h('span', { class: 'pill', 'data-st': a.status, text: stageName(a.status) })) },
+    { k: 'workMode', t: 'th.mode', v: a => MODE_ORDER[modeOf(a)],
       td: a => h('td', { text: MODE_NAME[modeOf(a)] }) },
     // 先 Full-time，再 Contract（按月数，没填月数的排在 Contract 最后）
-    { k: 'jobType', t: '类型', v: a => typeOf(a) === DEFAULT_TYPE ? 0 : 1 + (monthsOf(a) || MAX_MONTHS + 1) / 1000,
+    { k: 'jobType', t: 'th.type', v: a => typeOf(a) === DEFAULT_TYPE ? 0 : 1 + (monthsOf(a) || MAX_MONTHS + 1) / 1000,
       td: a => h('td', { text: typeText(a) }) },
-    { k: 'location', t: '地点', v: a => txt(a.location), td: a => h('td', { text: a.location || '—' }) },
-    { k: 'channel', t: '渠道', v: a => txt(a.channel), td: a => h('td', { text: a.channel || '—' }) },
-    { k: 'appliedAt', t: '投递日期', v: a => isDay(a.appliedAt) ? a.appliedAt : null,
+    { k: 'location', t: 'th.location', v: a => txt(a.location), td: a => h('td', { text: a.location || '—' }) },
+    { k: 'channel', t: 'th.channel', v: a => txt(a.channel), td: a => h('td', { text: a.channel || '—' }) },
+    { k: 'appliedAt', t: 'th.applied', v: a => isDay(a.appliedAt) ? a.appliedAt : null,
       td: a => h('td', { class: 'mono', text: isDay(a.appliedAt) ? a.appliedAt : '—' }) },
     // 「想投」还没有投递日期，按创建时间排才排得出先后
-    { k: 'createdAt', t: '创建时间', v: a => txt(a.createdAt),
-      td: a => h('td', { class: 'mono', title: isNaN(new Date(a.createdAt || '')) ? null : new Date(a.createdAt).toLocaleString('zh-CN', { hour12: false }), text: createdDay(a) || '—' }) },
-    { k: 'views', t: '被查看', v: a => viewsOf(a).length,
-      td: a => h('td', { class: 'mono', text: viewsOf(a).length ? `${viewsOf(a).length} 次` : '—' }) },
-    { k: 'lastChange', t: '状态更新', v: a => lastChange(a) ? daysSince(lastChange(a)) : null,
-      td: a => h('td', { class: 'mono', text: lastChange(a) ? `${daysSince(lastChange(a))} 天前` : '—' }) },
+    { k: 'createdAt', t: 'th.created', v: a => txt(a.createdAt),
+      td: a => h('td', { class: 'mono', title: isNaN(new Date(a.createdAt || '')) ? null : new Date(a.createdAt).toLocaleString(LOCALE(), { hour12: false }), text: createdDay(a) || '—' }) },
+    { k: 'views', t: 'th.views', v: a => viewsOf(a).length,
+      td: a => h('td', { class: 'mono', text: viewsOf(a).length ? t('td.views', { n: viewsOf(a).length }) : '—' }) },
+    { k: 'lastChange', t: 'th.lastChange', v: a => lastChange(a) ? daysSince(lastChange(a)) : null,
+      td: a => h('td', { class: 'mono', text: lastChange(a) ? t('td.daysAgo', { n: daysSince(lastChange(a)) }) : '—' }) },
   ];
   let sort = null;   // { k, dir: 1 | -1 }
   try { const v = JSON.parse(localStorage.getItem('jt-sort') || 'null'); if (v && TABLE_COLS.some(c => c.k === v.k) && (v.dir === 1 || v.dir === -1)) sort = v; } catch {}
@@ -828,8 +997,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const head = TABLE_COLS.map(c => {
       const on = sort && sort.k === c.k;
       return h('th', { 'data-k': c.k, 'aria-sort': on ? (sort.dir === 1 ? 'ascending' : 'descending') : null },
-        h('button', { class: 'th-sort', type: 'button', title: on ? (sort.dir === 1 ? '再点一次降序' : '再点一次恢复默认排序（最新创建在前）') : '点击排序', onclick: () => setSort(c.k) },
-          c.t, h('span', { class: 'arrow', 'aria-hidden': 'true', text: on && sort.dir === -1 ? '▼' : '▲' })));
+        h('button', { class: 'th-sort', type: 'button', title: t(on ? (sort.dir === 1 ? 'sort.desc' : 'sort.reset') : 'sort.click'), onclick: () => setSort(c.k) },
+          t(c.t), h('span', { class: 'arrow', 'aria-hidden': 'true', text: on && sort.dir === -1 ? '▼' : '▲' })));
     });
     return h('div', { class: 'table-scroll' }, h('table', null,
       h('thead', null, h('tr', null, ...head)),
@@ -840,10 +1009,10 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   async function api(method, path, body) {
     let r;
     try {
-      r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Job-Tracker': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
+      r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Job-Tracker': '1', 'X-Job-Tracker-Lang': lang }, body: body === undefined ? undefined : JSON.stringify(body) });
     } catch { throw { offline: true }; }
     const data = await r.json().catch(() => null);
-    if (!r.ok) throw { msg: (data && data.error) || `服务返回 ${r.status}`, status: r.status, data };
+    if (!r.ok) throw { msg: (data && data.error) || t('err.http', { s: r.status }), status: r.status, data };
     return data;
   }
   const newId = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -864,12 +1033,11 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     loaded = true; banner(''); render();
     if ($('dlg').open && editing && formBase) {
       const now = apps.find(a => a.id === editing);
-      if (!now) $('formErr').textContent = '提示：这条记录已经在别的标签页删除了。';
-      else if (now.updatedAt !== formBase.updatedAt) $('formErr').textContent = '提示：这条记录刚在别的标签页改过，保存时会自动合并两边的修改。';
+      if (!now) $('formErr').textContent = t('err.goneHint');
+      else if (now.updatedAt !== formBase.updatedAt) $('formErr').textContent = t('err.changedHint');
     }
   }
-  const OFFLINE_MSG = '连不上本地服务。请双击文件夹里的「启动求职看板.command」，然后在它打开的网址里使用看板。';
-  const explain = e => (e && e.msg) || OFFLINE_MSG;
+  const explain = e => (e && e.msg) || t('err.offline');
 
   // ---------- 状态与投递日期 ----------
   // 「想投」还没投，「已放弃」可能没投就放弃了；其他状态都说明已经投出去，应该有投递日期。
@@ -894,7 +1062,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   async function mutate(id, fn) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const cur = apps.find(a => a.id === id);
-      if (!cur) throw { msg: '这条记录已经在别处删除了。' };
+      if (!cur) throw { msg: t('err.goneElsewhere') };
       const patch = fn(cur);
       if (!patch) { render(); return null; }
       try {
@@ -907,7 +1075,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
         render();
       }
     }
-    throw { msg: '别的标签页一直在改这条记录，请稍后再试。' };
+    throw { msg: t('err.busy') };
   }
 
   async function changeStatus(a, status) {
@@ -919,16 +1087,16 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
         if (status === 'review' && !viewsOf(cur).length) patch.views = [today()];
         return patch;
       });
-      if (saved) toast(`${saved.company} → ${STAGE_NAME[status]}`);
-    } catch (e) { toast('没改成：' + explain(e)); }
+      if (saved) toast(`${saved.company} → ${stageName(status)}`);
+    } catch (e) { toast(t('toast.moveFail', { e: explain(e) })); }
   }
 
   // 卡片上「+1 查看」：记今天一次；还在「已投递」的顺便转到 Review
   async function addView(a) {
     try {
       const saved = await mutate(a.id, cur => ({ views: sortDays([...viewsOf(cur), today()]), ...(cur.status === 'applied' ? statusPatch(cur, 'review') : {}) }));
-      toast(`${saved.company}：简历被查看第 ${viewsOf(saved).length} 次` + (a.status === 'applied' && saved.status === 'review' ? ' · 已转到 Review' : ''));
-    } catch (e) { toast('没记上：' + explain(e)); }
+      toast(t('toast.viewed', { c: saved.company, n: viewsOf(saved).length }) + (a.status === 'applied' && saved.status === 'review' ? t('toast.toReview') : ''));
+    } catch (e) { toast(t('toast.viewFail', { e: explain(e) })); }
   }
 
   // ---------- form ----------
@@ -946,8 +1114,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   }
   let formType = DEFAULT_TYPE;
   function renderTypePick() {
-    $('typePick').replaceChildren(...JOB_TYPES.map(t => h('button', { type: 'button', 'aria-pressed': String(formType === t.k), disabled: !canWrite,
-      onclick: () => pickType(t.k) }, t.n)));
+    $('typePick').replaceChildren(...JOB_TYPES.map(jt => h('button', { type: 'button', 'aria-pressed': String(formType === jt.k), disabled: !canWrite,
+      onclick: () => pickType(jt.k) }, jt.n)));
     $('monthsBox').hidden = formType !== 'contract';
   }
   function pickType(k) {
@@ -980,9 +1148,9 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   function renderViews() {
     const n = formViews.length;
     $('viewsCount').textContent = n;
-    $('viewsNote').textContent = n ? `次 · 最近 ${formViews[n - 1]}` : '次 · 还没有记录';
+    $('viewsNote').textContent = n ? t('views.note', { n, d: formViews[n - 1] }) : t('views.noneNote');
     $('viewDates').replaceChildren(...formViews.map((d, i) => ({ d, i })).reverse().map(({ d, i }) => h('li', null, d,
-      canWrite ? h('button', { type: 'button', 'aria-label': `删除 ${d} 这次查看`, title: '删除这一次', onclick: () => { formViews.splice(i, 1); autoView = false; renderViews(); } }, '×') : null)));
+      canWrite ? h('button', { type: 'button', 'aria-label': t('views.delAria', { d }), title: t('views.delTitle'), onclick: () => { formViews.splice(i, 1); autoView = false; renderViews(); } }, '×') : null)));
   }
   $('viewAddBtn').addEventListener('click', () => {
     const d = $('f-viewDate').value || today();
@@ -993,18 +1161,18 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   function renderStatusPick() {
     const list = editing ? STAGES : STAGES.filter(s => NEW_STAGES.includes(s.k));
     $('statusPick').replaceChildren(...list.map(s => h('button', { type: 'button', 'data-st': s.k, 'aria-pressed': String(formStatus === s.k), disabled: !canWrite,
-      onclick: () => pickStatus(s.k) }, s.n)));
+      onclick: () => pickStatus(s.k) }, stageName(s.k))));
   }
   function renderTimeline(src) {
     const hist = src.history || [];
     $('historyBox').hidden = !hist.length;
-    $('timeline').replaceChildren(...hist.slice().reverse().map(x => h('li', { 'data-st': x.status }, h('span', { class: 'd', text: x.at }), h('span', { text: STAGE_NAME[x.status] || x.status }))));
+    $('timeline').replaceChildren(...hist.slice().reverse().map(x => h('li', { 'data-st': x.status }, h('span', { class: 'd', text: x.at }), h('span', { text: stageName(x.status) }))));
   }
   function openForm(a) {
     editing = a ? a.id : null;
     formBase = a ? JSON.parse(JSON.stringify(a)) : null;
     const src = a || {};
-    $('dlgTitle').textContent = a ? '编辑投递' : '新增投递';
+    $('dlgTitle').textContent = t(a ? 'dlg.edit' : 'dlg.add');
     formStatus = src.status || 'applied';
     for (const f of FIELDS) $('f-' + f).value = src[f] || '';
     if (!a) $('f-appliedAt').value = today();
@@ -1016,18 +1184,24 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     renderStatusPick(); renderViews();
     syncUrlOpen();
     renderTimeline(src);
-    const del = $('delBtn'); del.hidden = !a || !canWrite; del.classList.remove('armed'); del.textContent = '删除';
+    const del = $('delBtn'); del.hidden = !a || !canWrite; del.classList.remove('armed');
     $('formErr').textContent = '';
     for (const el of $('form').querySelectorAll('input, select, textarea')) el.disabled = !canWrite;
     $('saveBtn').hidden = !canWrite;
     $('viewAddBtn').hidden = !canWrite;
-    const c = $('cancelBtn'); c.classList.remove('danger', 'armed'); c.textContent = '取消';
+    $('cancelBtn').classList.remove('danger', 'armed');
+    syncFootButtons();
     const dlg = $('dlg');
     if (!dlg.open) dlg.showModal();
     // showModal 之后立刻同步聚焦，不用定时器：定时器晚到时会把正在打字的光标抢回「公司」。
     // 编辑时聚焦标题，不要让焦点落在右上角的 ×（一按回车就关了）
     (a ? $('dlgTitle') : $('f-company')).focus();
     formSnap = JSON.stringify(formValues());
+  }
+  // 删除 / 取消按钮：按「是否已经点过一次」显示对应文字（切语言时也调用）
+  function syncFootButtons() {
+    const del = $('delBtn'); del.textContent = t(del.classList.contains('armed') ? 'btn.confirmDelete' : 'btn.delete');
+    const c = $('cancelBtn'); c.textContent = t(c.classList.contains('armed') ? 'btn.discard' : 'btn.cancel');
   }
   function closeForm() { $('dlg').close(); editing = null; formBase = null; }
   // 关闭（×、取消、Esc）：有没保存的修改时先提醒，再点一次才真的关
@@ -1036,15 +1210,15 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     const c = $('cancelBtn');
     const dirty = canWrite && JSON.stringify(formValues()) !== formSnap;
     if (!dirty || c.classList.contains('armed')) return closeForm();
-    c.classList.add('danger', 'armed'); c.textContent = '放弃修改';
-    $('formErr').textContent = '有修改还没保存：点「保存」，或再点一次「放弃修改」关闭。';
+    c.classList.add('danger', 'armed'); syncFootButtons();
+    $('formErr').textContent = t('err.unsaved');
     c.focus();
   }
 
   // ---------- 保存编辑：只提交改过的字段，和别的标签页的修改合并 ----------
   const FORM_KEYS = [...FIELDS, 'status', 'workMode', 'jobType'];
-  const KEY_LABEL = { status: '状态', workMode: '工作方式', jobType: '工作类型', contractMonths: '合同月数' };
-  const labelOf = k => KEY_LABEL[k] || (document.querySelector(`label[for="f-${k}"]`) || {}).textContent || k;
+  const KEY_LABEL = { status: 'fs.status', workMode: 'f.workMode', jobType: 'f.jobType', contractMonths: 'f.contractMonths' };
+  const labelOf = k => KEY_LABEL[k] ? t(KEY_LABEL[k]) : t('f.' + k);
   const differs = (k, x, y) => k === 'views' ? sortDays(x || []).join() !== sortDays(y || []).join() : String(x ?? '') !== String(y ?? '');
   // 这个字段我改过吗？把投递日期清空不算修改（投递日期不会被清空）
   const edited = (k, mine, base) => !(k === 'appliedAt' && !mine.appliedAt) && differs(k, mine[k], base[k]);
@@ -1069,8 +1243,8 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     if (formType !== 'contract') v.contractMonths = '';   // 全职没有合同期
     return { ...v, status: formStatus, workMode: formMode, jobType: formType, views: [...formViews] };
   }
-  const short = s => { s = String(s || '（空）'); return s.length > 24 ? s.slice(0, 24) + '…' : s; };
-  const shown = (k, v) => k === 'status' ? STAGE_NAME[v] : k === 'workMode' ? MODE_NAME[v] : k === 'jobType' ? TYPE_NAME[v] : v;
+  const short = s => { s = String(s || t('err.emptyValue')); return s.length > 24 ? s.slice(0, 24) + '…' : s; };
+  const shown = (k, v) => k === 'status' ? stageName(v) : k === 'workMode' ? MODE_NAME[v] : k === 'jobType' ? TYPE_NAME[v] : k === 'resume' ? resumeLabel(v) : v;
   async function saveEdit(mine) {
     let cur = formBase;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -1079,18 +1253,18 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       } catch (e) {
         if (e.status !== 409) throw e;
         const now = e.data && e.data.current;
-        if (!now) { dropLocal(formBase.id); render(); throw { msg: '这条记录已经在别的标签页删除了，你的修改没有保存。' }; }
+        if (!now) { dropLocal(formBase.id); render(); throw { msg: t('err.goneNotSaved') }; }
         store(now); render();
         // 两边改了同一个字段、改成的值又不一样：不替用户做决定，让他看一眼再保存
         const clash = FORM_KEYS.filter(k => edited(k, mine, formBase) && differs(k, now[k], formBase[k]) && differs(k, now[k], mine[k]));
         if (clash.length) {
           adoptLatest(mine, now);
-          throw { msg: '别的标签页也改了：' + clash.map(k => `${labelOf(k)}（那边是「${short(shown(k, now[k]))}」）`).join('、') + '。现在显示的是你填的，确认后再点一次保存。' };
+          throw { msg: t('err.clash', { list: clash.map(k => t('err.clashItem', { l: labelOf(k), v: short(shown(k, now[k])) })).join(t('sep')) }) };
         }
         cur = now;
       }
     }
-    throw { msg: '别的标签页一直在改这条记录，请稍后再试。' };
+    throw { msg: t('err.busy') };
   }
   // 冲突后：我没改的字段换成最新值，我改过的保持不动；以后以最新版本为准
   function adoptLatest(mine, now) {
@@ -1108,32 +1282,32 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     e.preventDefault();
     if (!canWrite) return;
     const mine = formValues();
-    if (!mine.company || !mine.role) { $('formErr').textContent = '公司和职位必须填写。'; (mine.company ? $('f-role') : $('f-company')).focus(); return; }
+    if (!mine.company || !mine.role) { $('formErr').textContent = t('err.required'); (mine.company ? $('f-role') : $('f-company')).focus(); return; }
     const mInput = $('f-contractMonths');
     if (mine.jobType === 'contract' && (mInput.validity.badInput || (mine.contractMonths && !(/^\d+$/.test(mine.contractMonths) && +mine.contractMonths >= 1 && +mine.contractMonths <= MAX_MONTHS)))) {
-      $('formErr').textContent = `合同月数要填 1–${MAX_MONTHS} 的整数，不确定可以留空。`; mInput.focus(); return;
+      $('formErr').textContent = t('err.months', { max: MAX_MONTHS }); mInput.focus(); return;
     }
     $('saveBtn').disabled = true;
     try {
       if (editing) {
         const { saved, merged } = await saveEdit(mine);
-        store(saved); closeForm(); toast(merged ? '已保存（同时保留了别的标签页的修改）' : '已保存');
+        store(saved); closeForm(); toast(t(merged ? 'toast.savedMerged' : 'toast.saved'));
       } else {
         if (mine.status === 'applied' && !mine.appliedAt) mine.appliedAt = today();
         const now = new Date().toISOString();
         const rec = { id: newId(), ...mine, ...statusPatch({ history: [], appliedAt: mine.appliedAt }, mine.status), createdAt: now, updatedAt: now };
-        store(await put(rec, null)); closeForm(); toast(`已添加：${mine.company}`);
+        store(await put(rec, null)); closeForm(); toast(t('toast.added', { c: mine.company }));
       }
       banner(''); render(); announce();
-    } catch (err) { $('formErr').textContent = '没保存成功：' + explain(err); }
+    } catch (err) { $('formErr').textContent = t('toast.saveFail', { e: explain(err) }); }
     finally { $('saveBtn').disabled = false; }
   });
   $('delBtn').addEventListener('click', async () => {
     const del = $('delBtn');
-    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = '再点一次确认删除'; return; }
+    if (!del.classList.contains('armed')) { del.classList.add('armed'); syncFootButtons(); return; }
     const id = editing; const name = $('f-company').value;
-    try { await remove(id); closeForm(); toast(`已删除：${name}`); }
-    catch (err) { $('formErr').textContent = '没删除成功：' + explain(err); }
+    try { await remove(id); closeForm(); toast(t('toast.deleted', { c: name })); }
+    catch (err) { $('formErr').textContent = t('toast.deleteFail', { e: explain(err) }); }
   });
   $('dlgClose').addEventListener('click', requestClose);
   $('cancelBtn').addEventListener('click', requestClose);
@@ -1170,16 +1344,16 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   $('exportBtn').addEventListener('click', () => {
-    const cols = [['company', '公司'], ['role', '职位'], ['status', '状态'], ['location', '地点'], ['workMode', '工作方式'], ['jobType', '工作类型'], ['contractMonths', '合同月数'], ['channel', '渠道'], ['salary', '薪资'], ['appliedAt', '投递日期'], ['views', '被查看次数'], ['resume', '简历'], ['contact', '联系人'], ['nextStep', '下一步'], ['nextDate', '下一步日期'], ['url', '链接'], ['notes', '备注']];
+    const cols = [['company', 'f.company'], ['role', 'f.role'], ['status', 'fs.status'], ['location', 'f.location'], ['workMode', 'f.workMode'], ['jobType', 'f.jobType'], ['contractMonths', 'f.contractMonths'], ['channel', 'f.channel'], ['salary', 'csv.salary'], ['appliedAt', 'f.appliedAt'], ['views', 'csv.views'], ['resume', 'csv.resume'], ['contact', 'f.contact'], ['nextStep', 'csv.nextStep'], ['nextDate', 'csv.nextDate'], ['url', 'csv.url'], ['notes', 'f.notes']];
     // 以 = + - @ 开头的单元格 Excel 会当公式执行，前面加 ' 当成纯文本
     const esc = s => { s = String(s ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const lines = [cols.map(c => c[1]).join(',')].concat([...apps].sort(byUpdated).map(a => cols.map(([k]) => esc(k === 'status' ? STAGE_NAME[a.status] : k === 'workMode' ? MODE_NAME[modeOf(a)] : k === 'jobType' ? TYPE_NAME[typeOf(a)] : k === 'contractMonths' ? monthsOf(a) : k === 'views' ? viewsOf(a).length : a[k])).join(',')));
-    saveFile(`求职投递-${today()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+    const lines = [cols.map(c => esc(t(c[1]))).join(',')].concat([...apps].sort(byUpdated).map(a => cols.map(([k]) => esc(k === 'status' ? stageName(a.status) : k === 'resume' ? resumeLabel(a.resume) : k === 'workMode' ? MODE_NAME[modeOf(a)] : k === 'jobType' ? TYPE_NAME[typeOf(a)] : k === 'contractMonths' ? monthsOf(a) : k === 'views' ? viewsOf(a).length : a[k])).join(',')));
+    saveFile(t('file.csv', { d: today() }), '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   });
   $('backupBtn').addEventListener('click', () => {
-    saveFile(`求职投递备份-${today()}.json`, JSON.stringify({ app: 'job-tracker', version: 1, exportedAt: new Date().toISOString(), applications: apps }, null, 2), 'application/json');
+    saveFile(t('file.backup', { d: today() }), JSON.stringify({ app: 'job-tracker', version: 1, exportedAt: new Date().toISOString(), applications: apps }, null, 2), 'application/json');
     try { localStorage.setItem(BACKUP_KEY, new Date().toISOString()); } catch {}
-    render(); toast('备份已导出');
+    render(); toast(t('toast.backup'));
   });
   $('importBtn').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', async e => {
@@ -1192,9 +1366,9 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       if (!Array.isArray(list)) throw new Error('format');
       const res = await api('POST', '/api/import', { applications: list });
       await refresh(); announce();
-      toast(`导入完成：新增 ${res.added} 条，更新 ${res.updated} 条` + (res.unchanged ? `，${res.unchanged} 条已是最新` : '')
-        + (res.skipped ? `，跳过 ${res.skipped} 条（看板里的更新或格式不对）` : ''));
-    } catch (err) { toast(err && (err.msg || err.offline) ? '导入失败：' + explain(err) : '导入失败：请选择本看板导出的 .json 备份文件。'); }
+      toast(t('import.done', { a: res.added, u: res.updated }) + (res.unchanged ? t('import.unchanged', { n: res.unchanged }) : '')
+        + (res.skipped ? t('import.skipped', { n: res.skipped }) : ''));
+    } catch (err) { toast(t('import.fail', { e: err && (err.msg || err.offline) ? explain(err) : t('import.badFile') })); }
   });
 
   // 切回这个页面时重新读取（比如在别的标签页或 SQL 工具里改过）
@@ -1202,11 +1376,28 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
   // 别的标签页保存后马上同步（不用等切回来）
   if (chan) chan.onmessage = () => { if (loaded) refresh().catch(() => {}); };
 
+  // ---------- 切换语言 ----------
+  let dbPath = '';
+  function setLang(next) {
+    lang = next;
+    try { localStorage.setItem('jt-lang', lang); } catch {}
+    applyStatic();
+    if (dbPath) $('dbPath').textContent = t('db.path', { p: dbPath });
+    if (!loaded) return;
+    render();
+    if ($('dlg').open) {
+      $('dlgTitle').textContent = t(editing ? 'dlg.edit' : 'dlg.add');
+      renderStatusPick(); renderTypePick(); renderViews(); renderTimeline(formBase || {}); syncFootButtons();
+      if ($('formErr').textContent) $('formErr').textContent = '';   // 旧语言的提示不再适用
+    }
+  }
+  $('langBtn').addEventListener('click', () => setLang(lang === 'en' ? 'zh' : 'en'));
+
   // ---------- boot ----------
   async function boot() {
     try {
       const info = await api('GET', '/api/info');
-      $('dbPath').textContent = '数据库：' + info.dbPath;
+      dbPath = info.dbPath; $('dbPath').textContent = t('db.path', { p: dbPath });
       await refresh();
     } catch (e) {
       loaded = true; canWrite = false;
@@ -1214,6 +1405,7 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
       render();
     }
   }
+  applyStatic();
   render();
   boot();
 })();

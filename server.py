@@ -186,9 +186,45 @@ SEED = {
 
 write_lock = threading.Lock()
 
+# 页面能看到的错误提示：code -> (中文, English)。页面用 X-Job-Tracker-Lang 头说要哪种语言，默认中文。
+MESSAGES = {
+    "bad_record": ("记录格式不对。", "The record is malformed."),
+    "bad_id": ("记录 id 不合法。", "The record id is invalid."),
+    "required": ("公司和职位必须填写。", "Company and role are required."),
+    "bad_status": ("状态不在可选范围内。", "Unknown status."),
+    "bad_work_mode": ("工作方式只能是 On-site / Hybrid / Remote。", "Work mode must be On-site, Hybrid or Remote."),
+    "bad_job_type": ("工作类型只能是 Full-time / Contract。", "Job type must be Full-time or Contract."),
+    "bad_months": ("合同月数要填 1–{max} 的整数。", "Contract length must be a whole number of months from 1 to {max}."),
+    "no_created_at": ("缺少创建时间。", "The created time is missing."),
+    "bad_history": ("状态记录格式不对。", "The status history is malformed."),
+    "bad_views": ("查看记录格式不对。", "The profile views are malformed."),
+    "new_status": ("新增投递只能选「想投」或「已投递」。", "A new application must start as Wishlist or Applied."),
+    "bad_length": ("Content-Length 不合法。", "Invalid Content-Length."),
+    "too_large": ("内容太大。", "The request is too large."),
+    "bad_json": ("内容不是合法的 JSON。", "The request is not valid JSON."),
+    "bad_base": ("baseUpdatedAt 格式不对。", "baseUpdatedAt is malformed."),
+    "not_backup": ("请选择本看板导出的 .json 备份文件。", "Choose a .json backup exported from this board."),
+    "local_only": ("只接受本机访问。", "Only local requests are accepted."),
+    "no_header": ("请求缺少校验头。", "The request is missing the check header."),
+    "not_found": ("找不到这个地址。", "Not found."),
+    "reload": ("看板已更新，请刷新页面（Cmd+R / F5）后再保存。",
+               "The board has been updated. Reload the page (Cmd+R / F5), then save again."),
+    "deleted_elsewhere": ("这条记录已经在别的标签页删除了。", "This application was deleted in another tab."),
+    "changed_elsewhere": ("这条记录刚在别的标签页改过。", "This application was just changed in another tab."),
+    "server_error": ("服务出错了，请看启动窗口里的报错。", "Something went wrong. Check the launcher window for the error."),
+}
+
+
+def message(code: str, lang: str = "zh", **params) -> str:
+    zh, en = MESSAGES[code]
+    return (en if lang == "en" else zh).format(**params)
+
 
 class BadRequest(Exception):
-    pass
+    def __init__(self, code: str, **params):
+        super().__init__(message(code, **params))
+        self.code = code
+        self.params = params
 
 
 def connect() -> sqlite3.Connection:
@@ -324,39 +360,39 @@ def init_db() -> None:
 def clean(raw: object) -> dict:
     """校验并整理页面传来的一条记录。"""
     if not isinstance(raw, dict):
-        raise BadRequest("记录格式不对。")
+        raise BadRequest("bad_record")
     rid = str(raw.get("id") or "")
     if not ID_RE.match(rid):
-        raise BadRequest("记录 id 不合法。")
+        raise BadRequest("bad_id")
     rec = {"id": rid}
     for key, _ in FIELDS:
         val = raw.get(key)
         rec[key] = "" if val is None else str(val)[:MAX_TEXT].strip()
     if not rec["company"] or not rec["role"]:
-        raise BadRequest("公司和职位必须填写。")
+        raise BadRequest("required")
     if rec["status"] not in STATUSES:
-        raise BadRequest("状态不在可选范围内。")
+        raise BadRequest("bad_status")
     rec["workMode"] = rec["workMode"] or DEFAULT_WORK_MODE   # 旧备份没有这个字段
     if rec["workMode"] not in WORK_MODES:
-        raise BadRequest("工作方式只能是 On-site / Hybrid / Remote。")
+        raise BadRequest("bad_work_mode")
     rec["jobType"] = rec["jobType"] or DEFAULT_JOB_TYPE
     if rec["jobType"] not in JOB_TYPES:
-        raise BadRequest("工作类型只能是 Full-time / Contract。")
+        raise BadRequest("bad_job_type")
     rec["contractMonths"] = contract_months(rec["contractMonths"]) if rec["jobType"] == "contract" else None
     if not rec["createdAt"]:
-        raise BadRequest("缺少创建时间。")
+        raise BadRequest("no_created_at")
     rec["updatedAt"] = rec["updatedAt"] or rec["createdAt"]
     history = []
     raw_history = raw.get("history") or []
     if not isinstance(raw_history, list):
-        raise BadRequest("状态记录格式不对。")
+        raise BadRequest("bad_history")
     for h in raw_history:
         if isinstance(h, dict) and h.get("status") in STATUSES and h.get("at"):
             history.append({"status": h["status"], "at": str(h["at"])[:32]})
     rec["history"] = history
     views = raw.get("views") or []
     if not isinstance(views, list) or len(views) > MAX_VIEWS:
-        raise BadRequest("查看记录格式不对。")
+        raise BadRequest("bad_views")
     rec["views"] = [str(v) for v in views if isinstance(v, str) and DAY_RE.match(v)]
     return rec
 
@@ -366,7 +402,7 @@ def contract_months(text: str) -> int | None:
     if not text:
         return None
     if not re.fullmatch(r"\d{1,3}", text) or not 1 <= int(text) <= MAX_CONTRACT_MONTHS:
-        raise BadRequest(f"合同月数要填 1–{MAX_CONTRACT_MONTHS} 的整数。")
+        raise BadRequest("bad_months", max=MAX_CONTRACT_MONTHS)
     return int(text)
 
 
@@ -424,7 +460,7 @@ def save_edit(conn: sqlite3.Connection, rec: dict, base: str | None) -> dict:
         if cur is not None:
             raise Conflict(cur)
         if rec["status"] not in NEW_STATUSES:
-            raise BadRequest("新增投递只能选「想投」或「已投递」。")
+            raise BadRequest("new_status")
         prev = ""
     else:
         if cur is None or cur["updatedAt"] != base:
@@ -494,6 +530,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def lang(self) -> str:
+        return "en" if self.headers.get("X-Job-Tracker-Lang") == "en" else "zh"
+
+    def send_error_json(self, status: int, code: str, **extra) -> None:
+        params = extra.pop("params", {})
+        self.send_json(status, {"error": message(code, self.lang(), **params), "code": code, **extra})
+
     def host_ok(self) -> bool:
         # 只接受本机地址，防止其他网站借 DNS 重绑定访问
         host = (self.headers.get("Host") or "").lower()
@@ -508,15 +551,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            raise BadRequest("Content-Length 不合法。") from None
+            raise BadRequest("bad_length") from None
         if length < 0:
-            raise BadRequest("Content-Length 不合法。")
+            raise BadRequest("bad_length")
         if length > 5 * 1024 * 1024:
-            raise BadRequest("内容太大。")
+            raise BadRequest("too_large")
         try:
             return json.loads(self.rfile.read(length) or b"null")
         except (json.JSONDecodeError, UnicodeDecodeError):
-            raise BadRequest("内容不是合法的 JSON。") from None
+            raise BadRequest("bad_json") from None
 
     def app_id(self) -> str | None:
         path = urlparse(self.path).path
@@ -528,10 +571,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def guard(self, write: bool) -> bool:
         if not self.host_ok():
-            self.send_json(403, {"error": "只接受本机访问。"})
+            self.send_error_json(403, "local_only")
             return False
         if write and not self.write_ok():
-            self.send_json(403, {"error": "请求缺少校验头。"})
+            self.send_error_json(403, "no_header")
             return False
         return True
 
@@ -540,11 +583,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             route()
         except BadRequest as e:
-            self.send_json(400, {"error": str(e)})
+            self.send_error_json(400, e.code, params=e.params)
         except Exception as e:
             sys.stderr.write(f"[job-tracker] {self.command} {self.path} 出错：{e!r}\n")
             with suppress(OSError):  # 浏览器已经断开就算了
-                self.send_json(500, {"error": "服务出错了，请看启动窗口里的报错。"})
+                self.send_error_json(500, "server_error")
 
     def do_GET(self):
         self.safely(self.route_get)
@@ -577,30 +620,30 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/info":
             self.send_json(200, {"app": "job-tracker", "dbPath": str(DB_PATH)})
         else:
-            self.send_json(404, {"error": "找不到这个地址。"})
+            self.send_error_json(404, "not_found")
 
     def route_put(self):
         if not self.guard(True):
             return
         rid = self.app_id()
         if not rid:
-            return self.send_json(404, {"error": "找不到这个地址。"})
+            return self.send_error_json(404, "not_found")
         data = self.read_json()
         if isinstance(data, dict):
             data["id"] = rid
         if isinstance(data, dict) and "baseUpdatedAt" not in data:
             # 旧版页面不带版本号，放行的话会覆盖别的标签页的修改
-            return self.send_json(428, {"error": "看板已更新，请刷新页面（Cmd+R / F5）后再保存。"})
+            return self.send_error_json(428, "reload")
         base = data.get("baseUpdatedAt") if isinstance(data, dict) else None
         if base is not None and not isinstance(base, str):
-            raise BadRequest("baseUpdatedAt 格式不对。")
+            raise BadRequest("bad_base")
         rec = clean(data)
         try:
             with write_lock, db() as conn:
                 saved = save_edit(conn, rec, base)
         except Conflict as c:
-            msg = "这条记录已经在别的标签页删除了。" if c.current is None else "这条记录刚在别的标签页改过。"
-            return self.send_json(409, {"error": msg, "current": c.current})
+            code = "deleted_elsewhere" if c.current is None else "changed_elsewhere"
+            return self.send_error_json(409, code, current=c.current)
         self.send_json(200, saved)
 
     def route_delete(self):
@@ -608,7 +651,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         rid = self.app_id()
         if not rid:
-            return self.send_json(404, {"error": "找不到这个地址。"})
+            return self.send_error_json(404, "not_found")
         with write_lock, db() as conn:
             conn.execute("DELETE FROM applications WHERE id = ?", (rid,))
         self.send_json(200, {"ok": True})
@@ -617,11 +660,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.guard(True):
             return
         if urlparse(self.path).path != "/api/import":
-            return self.send_json(404, {"error": "找不到这个地址。"})
+            return self.send_error_json(404, "not_found")
         data = self.read_json()
         items = data if isinstance(data, list) else data.get("applications") if isinstance(data, dict) else None
         if not isinstance(items, list):
-            raise BadRequest("请选择本看板导出的 .json 备份文件。")
+            raise BadRequest("not_backup")
         added = updated = unchanged = skipped = 0
         with write_lock, db() as conn:
             for raw in items:

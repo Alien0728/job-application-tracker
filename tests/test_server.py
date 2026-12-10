@@ -282,6 +282,26 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("合同月数", body["error"])
 
+    def test_errors_follow_page_language(self):
+        status, body = call(self.port, "PUT", "/api/applications/t-1", record(jobType="contract", contractMonths=0),
+                            headers={"X-Job-Tracker-Lang": "en"})
+        self.assertEqual((status, body["code"]), (400, "bad_months"))
+        self.assertEqual(body["error"], "Contract length must be a whole number of months from 1 to 120.")
+        status, body = call(self.port, "GET", "/nope", headers={"X-Job-Tracker-Lang": "en"})
+        self.assertEqual((status, body["code"], body["error"]), (404, "not_found", "Not found."))
+        # 没说语言、或者是不认识的语言：中文
+        for lang in (None, "fr"):
+            with self.subTest(lang=lang):
+                _, body = call(self.port, "GET", "/nope", headers={"X-Job-Tracker-Lang": lang})
+                self.assertEqual(body["error"], "找不到这个地址。")
+
+    def test_every_message_has_both_languages(self):
+        for code, pair in server.MESSAGES.items():
+            with self.subTest(code=code):
+                self.assertEqual(len(pair), 2)
+                self.assertTrue(all(pair), "中英文都要有")
+                self.assertEqual(server.message(code, "zh", max=1), pair[0].format(max=1))
+
     def test_url_id_wins_over_body_id(self):
         status, saved = call(self.port, "PUT", "/api/applications/from-url", record(id="from-body"))
         self.assertEqual((status, saved["id"]), (200, "from-url"))
