@@ -1,7 +1,8 @@
 name: Auto-merge
 
 # main 只能通过 pull request 改（分支保护）。pull request 上的 CI 通过后，这里自动 squash 合并、删掉分支。
-# 想让 pull request 在 CI 通过后先别合并，就把它标成 draft。
+# 想让 pull request 在 CI 通过后先别合并，就把它标成 draft。之后标回 ready 会再跑一次 CI
+#（ci.yml 监听 ready_for_review），通过后就合并。
 #
 # Dependabot 开的 pull request 不自动合并：它触发的工作流拿到的 GITHUB_TOKEN 是只读的，合并不了，
 # 而且依赖升级值得看一眼再合。

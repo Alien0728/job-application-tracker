@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review：auto-merge 跳过 draft，draft 时跑的 CI 不会合并。标成 ready 时再跑一次 CI，
+    # 这次通过后 auto-merge 就会合并。
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   workflow_call:   # 发版流程先调用这里，全部通过才打包
 
