@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from 'react';
 import { daysSince, fmtMD, fmtWeek, isDay, sortDays, today } from '../lib/dates';
 import { stageName, typeText } from '../lib/display';
 import { DEFAULT_MODE, DEFAULT_TYPE, type Application, type Status } from '../lib/types';
-import { HAS_APPLIED, isOpen, lastActivity, MODE_NAME, modeOf, STALE_DAYS, statusPatch, typeOf, viewsOf } from '../lib/records';
+import { ENDED, HAS_APPLIED, isOpen, lastActivity, MODE_NAME, modeOf, STALE_DAYS, statusPatch, typeOf, viewsOf } from '../lib/records';
 import { byUpdated } from '../lib/sort';
 import { explain, useBoard } from '../state/board';
 import { useLang } from '../state/lang';
@@ -22,7 +22,7 @@ const COLUMNS: readonly Column[] = [
   { n: 'st.assess', ks: ['assess'], drop: 'assess', st: 'assess' },
   { n: 'st.interview', ks: ['interview'], drop: 'interview', st: 'interview' },
   { n: 'st.offer', ks: ['offer'], drop: 'offer', st: 'offer' },
-  { n: 'col.ended', ks: ['rejected', 'closed'], drop: 'rejected', st: 'closed' },
+  { n: 'col.ended', ks: ENDED, drop: 'rejected', st: 'closed' },
 ];
 
 // 拖动卡片换状态、卡片上的「+1 查看」
@@ -130,7 +130,7 @@ const Card = memo(function Card({ a, canWrite, onOpen, onAddView }: CardProps) {
       <div className="co">{a.company || t('card.noCompany')}</div>
       {a.role ? <div className="role">{a.role}</div> : null}
       <div className="meta">
-        {a.status === 'rejected' || a.status === 'closed' ? <span className="pill" data-st={a.status}>{stageName(t, a.status)}</span> : null}
+        {!isOpen(a) ? <span className="pill" data-st={a.status}>{stageName(t, a.status)}</span> : null}
         {modeOf(a) !== DEFAULT_MODE ? <span className="tag mode-tag">{MODE_NAME[modeOf(a)]}</span> : null}
         {typeOf(a) !== DEFAULT_TYPE ? <span className="tag type-tag">{typeText(t, a)}</span> : null}
         {a.location ? <span className="tag">{a.location}</span> : null}

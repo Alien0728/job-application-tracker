@@ -58,7 +58,9 @@ class BoardE2ETest(unittest.TestCase):
         self.context.close()
         self._srv.__exit__(None, None, None)
         self._db.__exit__(None, None, None)
-        self.assertEqual([e for e in self.errors if "net::ERR_FAILED" not in e and "status of 409" not in e], [], "页面不应有 JS 报错")
+        # 409（别的标签页改过）和 502（职位网站不让读）是预期内的接口回应，浏览器也会记成 console 错误
+        expected = ("net::ERR_FAILED", "status of 409", "status of 502")
+        self.assertEqual([e for e in self.errors if not any(x in e for x in expected)], [], "页面不应有 JS 报错")
 
     def api_apps(self) -> dict:
         _, apps = call(self.port, "GET", "/api/applications")
@@ -104,10 +106,10 @@ class BoardE2ETest(unittest.TestCase):
 
         today = self.today()
         history = list(rec["history"])
-        for st in ("review", "assess", "interview", "offer", "rejected", "closed", "wish", "applied", "interview"):
+        for st in ("review", "assess", "interview", "offer", "rejected", "filled", "closed", "wish", "applied", "interview"):
             with self.subTest(status=st):
                 self.open_card("Flow Pte Ltd")
-                expect(page.locator("#statusPick button")).to_have_count(8)
+                expect(page.locator("#statusPick button")).to_have_count(9)
                 page.click(f'#statusPick [data-st="{st}"]')
                 expect(page.locator("#f-appliedAt")).to_have_value(applied)
                 self.save()
@@ -302,7 +304,8 @@ class BoardE2ETest(unittest.TestCase):
     def test_add_application_guesses_work_mode(self):
         page = self.page
         page.click("#addBtn")
-        expect(page.locator("#f-company")).to_be_focused()
+        # 职位链接在最上面，新增时先聚焦它（贴进链接就能自动填写）
+        expect(page.locator("#f-url")).to_be_focused()
         expect(page.locator("#modePick [aria-pressed=true]")).to_have_text("On-site")
         for field, value in (("#f-company", "Playwright Pte Ltd"), ("#f-role", "QA Engineer"), ("#f-location", "Penang (Hybrid)")):
             page.fill(field, value)
@@ -314,6 +317,84 @@ class BoardE2ETest(unittest.TestCase):
         expect(card.locator(".mode-tag")).to_have_text("Hybrid")
         saved = self.api_apps()["Playwright Pte Ltd"]
         self.assertEqual((saved["workMode"], saved["status"]), ("hybrid", "applied"))
+
+    def test_job_closed_status(self):
+        """投了之后公司关掉了招聘：选「招聘已关闭」，卡片进「已结束」列，投递日期保留，不算进行中。"""
+        page = self.page
+        page.click("#addBtn")
+        page.fill("#f-company", "Gone Co")
+        page.fill("#f-role", "Dev")
+        page.fill("#f-appliedAt", "2026-01-05")
+        self.save()
+        self.open_card("Gone Co")
+        page.click('#statusPick [data-st="filled"]')
+        expect(page.locator('#statusPick [aria-pressed=true]')).to_have_text("招聘已关闭")
+        expect(page.locator("#f-appliedAt")).to_have_value("2026-01-05")
+        self.save()
+        card = page.locator('section.col[data-st="closed"] .card', has_text="Gone Co")
+        expect(card.locator(".pill")).to_have_text("招聘已关闭")
+        rec = self.api_apps()["Gone Co"]
+        self.assertEqual((rec["status"], rec["appliedAt"]), ("filled", "2026-01-05"))
+        # 阶段筛选里有它，点一下只看这一类
+        chip = page.locator('.stage-chip[data-st="filled"]')
+        expect(chip).to_contain_text("招聘已关闭")
+        chip.click()
+        expect(page.locator(".card")).to_have_count(1)
+
+    def test_job_link_auto_fill(self):
+        """贴职位链接 → 自动填写空着的格子；已经填了的不改；网站不让读时至少填上渠道。"""
+        page = self.page
+        seen = []
+
+        def job_info(route):
+            body = route.request.post_data_json
+            seen.append(body["url"])
+            if "jobstreet" in body["url"]:
+                route.fulfill(status=502, json={"code": "blocked", "channel": "JobStreet",
+                                                "error": "这个网站不让程序读取页面（比如要先过人机验证或登录），其余信息请手动填写。"})
+            else:
+                route.fulfill(json={"url": body["url"], "channel": "LinkedIn", "source": "linkedin", "fields": {
+                    "company": "StarHub", "role": "Web Developer", "location": "Singapore", "channel": "LinkedIn",
+                    "workMode": "hybrid", "jobType": "contract"}})
+        page.route("**/api/job-info", job_info)
+
+        page.click("#addBtn")
+        expect(page.locator("#f-url")).to_be_focused()
+        # 粘贴进空的链接框：直接读（合成的粘贴事件不会把文字放进输入框，所以这里只看读出来的内容）
+        page.locator("#f-url").evaluate("""(el) => {
+            const dt = new DataTransfer();
+            dt.setData('text/plain', 'https://www.linkedin.com/jobs/view/4397495010/');
+            el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+        }""")
+        expect(page.locator("#f-company")).to_have_value("StarHub")
+        expect(page.locator("#f-role")).to_have_value("Web Developer")
+        expect(page.locator("#f-location")).to_have_value("Singapore")
+        expect(page.locator("#f-channel")).to_have_value("LinkedIn")
+        expect(page.locator("#modePick [aria-pressed=true]")).to_have_text("Hybrid")
+        expect(page.locator("#typePick [aria-pressed=true]")).to_have_text("Contract")
+        expect(page.locator("#urlNote")).to_contain_text("已从链接填入：公司、职位、地点、渠道、工作方式、工作类型")
+        self.assertEqual(seen, ["https://www.linkedin.com/jobs/view/4397495010/"])
+
+        # 已经填了的格子不覆盖
+        page.fill("#f-company", "我自己写的")
+        page.fill("#f-location", "")
+        page.fill("#f-url", "https://www.linkedin.com/jobs/view/4397495010/")
+        page.click("#urlFill")
+        expect(page.locator("#f-location")).to_have_value("Singapore")
+        expect(page.locator("#f-company")).to_have_value("我自己写的")
+        expect(page.locator("#urlNote")).to_have_text("已从链接填入：地点")
+        self.save()
+        saved = self.api_apps()["我自己写的"]
+        self.assertEqual((saved["url"], saved["workMode"], saved["jobType"]),
+                         ("https://www.linkedin.com/jobs/view/4397495010/", "hybrid", "contract"))
+
+        # JobStreet 拦截程序访问：提示原因，渠道照样填上
+        page.click("#addBtn")
+        page.fill("#f-url", "https://my.jobstreet.com/job/96234044")
+        page.press("#f-url", "Enter")
+        expect(page.locator("#f-channel")).to_have_value("JobStreet")
+        expect(page.locator("#urlNote")).to_contain_text("已填入渠道 JobStreet")
+        expect(page.locator("#dlg")).to_be_visible()   # 在链接框里按回车是读链接，不是保存
 
     def test_plus_one_view_moves_card_to_review(self):
         call(self.port, "PUT", "/api/applications/e2e-1", {

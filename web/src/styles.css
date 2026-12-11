@@ -18,6 +18,7 @@
   --st-interview: #b06c00;
   --st-offer: #1d8748;
   --st-rejected: #c0392f;
+  --st-filled: #8b6a45;
   --st-closed: #8a9096;
   --f-display: "Space Grotesk", "Noto Sans SC", -apple-system, "PingFang SC", system-ui, sans-serif;
   --f-body: "Noto Sans SC", -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
@@ -28,7 +29,7 @@
     --bg: #0f1514; --surface: #172020; --surface-2: #1f2a29; --fg: #e4ecea; --muted: #94a5a2; --line: #2c3a39;
     --accent: #3cc0b5; --accent-fg: #062220; --danger: #f07167; --warn: #e3a63c;
     --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 6px 18px rgb(0 0 0 / .3);
-    --st-wish: #9aa7b3; --st-applied: #7aa2ff; --st-review: #4cc4e0; --st-assess: #b59af0; --st-interview: #e8a93f; --st-offer: #4fc97f; --st-rejected: #f07167; --st-closed: #8f979d;
+    --st-wish: #9aa7b3; --st-applied: #7aa2ff; --st-review: #4cc4e0; --st-assess: #b59af0; --st-interview: #e8a93f; --st-offer: #4fc97f; --st-rejected: #f07167; --st-filled: #c9a27a; --st-closed: #8f979d;
     color-scheme: dark;
   }
 }
@@ -36,7 +37,7 @@
   --bg: #0f1514; --surface: #172020; --surface-2: #1f2a29; --fg: #e4ecea; --muted: #94a5a2; --line: #2c3a39;
   --accent: #3cc0b5; --accent-fg: #062220; --danger: #f07167; --warn: #e3a63c;
   --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 6px 18px rgb(0 0 0 / .3);
-  --st-wish: #9aa7b3; --st-applied: #7aa2ff; --st-review: #4cc4e0; --st-assess: #b59af0; --st-interview: #e8a93f; --st-offer: #4fc97f; --st-rejected: #f07167; --st-closed: #8f979d;
+  --st-wish: #9aa7b3; --st-applied: #7aa2ff; --st-review: #4cc4e0; --st-assess: #b59af0; --st-interview: #e8a93f; --st-offer: #4fc97f; --st-rejected: #f07167; --st-filled: #c9a27a; --st-closed: #8f979d;
   color-scheme: dark;
 }
 
@@ -165,6 +166,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 [data-st="interview"] { --c: var(--st-interview); }
 [data-st="offer"] { --c: var(--st-offer); }
 [data-st="rejected"] { --c: var(--st-rejected); }
+[data-st="filled"] { --c: var(--st-filled); }
 [data-st="closed"] { --c: var(--st-closed); }
 
 /* List */
@@ -252,6 +254,10 @@ dialog::backdrop { background: rgb(8 16 15 / .45); }
 .url-row .btn { flex: none; text-decoration: none; padding-block: 0; color: var(--accent); }
 .field textarea { min-height: 84px; resize: vertical; }
 .field .hint { font-size: 12px; color: var(--muted); }
+.url-note { font-size: 12px; color: var(--muted); }
+.url-note.ok { color: var(--st-offer); }
+.url-note.warn { color: var(--warn); }
+.url-row .btn:disabled { color: var(--muted); cursor: progress; }
 .status-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .status-pick button { --c: var(--st-wish); border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 .status-pick button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }

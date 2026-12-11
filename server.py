@@ -30,6 +30,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+import jobinfo
+
 HERE = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("JOB_TRACKER_DB", HERE / "job_applications.db")).expanduser().resolve()
 # 页面是 web/ 里的 React 源码构建出来的（npm run build），构建结果提交在 static/，运行时只要 Python
@@ -54,6 +56,7 @@ STATUSES = {
     "interview": "面试中",
     "offer": "Offer",
     "rejected": "未通过",
+    "filled": "招聘已关闭",      # 公司关掉了这个职位的招聘（投了也可能就此没下文）
     "closed": "已放弃",
 }
 WORK_MODES = {
@@ -70,8 +73,9 @@ DEFAULT_JOB_TYPE = "fulltime"
 MAX_CONTRACT_MONTHS = 120
 # 新增投递只能从这两个状态开始，后面的进度要靠编辑一步步推进
 NEW_STATUSES = ("wish", "applied")
-# 到了这些状态说明已经投出去了，投递日期应该有值（「想投」还没投，「已放弃」可能没投就放弃了）
-NOT_SENT = ("wish", "closed")
+# 到了这些状态说明已经投出去了，投递日期应该有值
+#（「想投」还没投；「已放弃」可能没投就放弃了；「招聘已关闭」可能还没来得及投就关了）
+NOT_SENT = ("wish", "filled", "closed")
 # (页面里的字段名, 数据库列名)
 FIELDS = [
     ("company", "company"),
@@ -221,6 +225,13 @@ MESSAGES = {
                "The board has been updated. Reload the page (Cmd+R / F5), then save again."),
     "deleted_elsewhere": ("这条记录已经在别的标签页删除了。", "This application was deleted in another tab."),
     "changed_elsewhere": ("这条记录刚在别的标签页改过。", "This application was just changed in another tab."),
+    "bad_url": ("请填一个 http(s):// 开头的职位网址。", "Enter a job link that starts with http(s)://."),
+    "blocked": ("这个网站不让程序读取页面（比如要先过人机验证或登录），其余信息请手动填写。",
+                "This site doesn't let programs read the page (it asks for a human check or a sign-in). Fill in the rest by hand."),
+    "busy": ("这个网站暂时拒绝了请求（一时访问太多），过一会儿再点「自动填写」试试。",
+             "The site is turning requests away for now (too many at once). Try Auto-fill again in a moment."),
+    "fetch_failed": ("没能打开这个网址，请检查链接或网络后再试。",
+                     "Couldn't open this link. Check it and your connection, then try again."),
     "server_error": ("服务出错了，请看启动窗口里的报错。", "Something went wrong. Check the launcher window for the error."),
 }
 
@@ -676,7 +687,10 @@ class Handler(BaseHTTPRequestHandler):
     def route_post(self):
         if not self.guard(True):
             return
-        if urlparse(self.path).path != "/api/import":
+        path = urlparse(self.path).path
+        if path == "/api/job-info":
+            return self.route_job_info()
+        if path != "/api/import":
             return self.send_error_json(404, "not_found")
         data = self.read_json()
         items = data if isinstance(data, list) else data.get("applications") if isinstance(data, dict) else None
@@ -702,6 +716,18 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     skipped += 1
         self.send_json(200, {"added": added, "updated": updated, "unchanged": unchanged, "skipped": skipped})
+
+
+    def route_job_info(self):
+        """读职位链接，返回能自动填写的字段。只读，不改数据库。"""
+        data = self.read_json()
+        url = data.get("url") if isinstance(data, dict) else None
+        try:
+            info = jobinfo.job_info(url, self.lang())
+        except jobinfo.JobInfoError as e:
+            status = 400 if e.code == "bad_url" else 502
+            return self.send_error_json(status, e.code, channel=e.channel)
+        self.send_json(200, info)
 
 
 def already_running(port: int) -> bool:

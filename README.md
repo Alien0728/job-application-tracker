@@ -15,7 +15,8 @@ The interface is in Chinese and English: switch with the 中文 / EN button in t
 ## Features
 
 - **Board and list views.** Drag a card to another column to change its status. Every status change is logged with its date.
-- **Stages:** 想投 (want to apply) → 已投递 (applied) → **Review** (employer viewed your profile) → 测评/笔试 (assessment) → 面试中 (interviewing) → Offer, plus 未通过 (rejected) and 已放弃 (withdrawn).
+- **Stages:** 想投 (want to apply) → 已投递 (applied) → **Review** (employer viewed your profile) → 测评/笔试 (assessment) → 面试中 (interviewing) → Offer, plus 未通过 (rejected), 招聘已关闭 (job closed: the employer took the job down; the applied date is kept) and 已放弃 (withdrawn). The three share the board's last column.
+- **Auto-fill from a job link.** The job link is the first field in the form. Paste a link (or click 自动填写 / press Enter) and the board reads that job page to fill the company, role, location, salary and channel, only into fields that are still empty, plus work mode and job type if you haven't picked them. Works with LinkedIn, most company careers pages (Workday, Greenhouse, Lever…), Glassdoor, Indeed and other pages with schema.org `JobPosting` data. JobStreet asks for a human check, so it can't be read: only the channel is filled in.
 - **Profile-view counter.** When JobStreet / LinkedIn tells you an employer viewed your profile, click **+1 查看** on the card. Each view is stored with its date. The first view moves an "applied" card to Review automatically.
 - **Summary:** applications sent, in progress, profiles viewed (and total views), reply rate, interviews, offers.
 - **接下来 (Up next):** a button in the header opens a side panel listing upcoming interviews, tests and follow-ups by date. The button shows how many there are and turns red when something is due today or overdue.
@@ -58,7 +59,7 @@ JOB_TRACKER_DB=~/Dropbox/jobs.db JOB_TRACKER_PORT=9000 python3 server.py --no-op
 - All records live in a single SQLite file, `job_applications.db`. It is listed in `.gitignore` and never committed.
 - **Back up** by copying that file (with the server stopped), or open 数据与备份 → 导出备份 in the board for a JSON file.
 - **Move to another computer** by copying the whole folder, database included.
-- The server listens on `127.0.0.1` only and accepts requests only with a local `Host` header and a custom request header, so other websites can't read or change your data. The page loads its fonts from Google Fonts; nothing else leaves your machine.
+- The server listens on `127.0.0.1` only and accepts requests only with a local `Host` header and a custom request header, so other websites can't read or change your data. The page loads its fonts from Google Fonts. Auto-fill requests the job page you gave it, from your machine, only when you ask, and only for public web addresses. Nothing else leaves your machine.
 
 ### Querying with SQL
 
@@ -79,6 +80,7 @@ SELECT status, count(*) FROM applications GROUP BY status;
 
 ```
 server.py               HTTP server + SQLite storage + JSON API (standard library only)
+jobinfo.py              Reads a job page for auto-fill (standard library only)
 static/                 The built front end that server.py serves (generated from web/, committed)
 web/                    Front-end source: React 19 + TypeScript, built with Vite
 使用说明.md              User guide (Chinese)
@@ -94,13 +96,14 @@ web/                    Front-end source: React 19 + TypeScript, built with Vite
 | `PUT` | `/api/applications/{id}` | Create or update one application (see below) |
 | `DELETE` | `/api/applications/{id}` | Delete one application |
 | `POST` | `/api/import` | Import a JSON backup |
+| `POST` | `/api/job-info` | `{"url": …}` → fields read from that job page (`502` with `code: blocked` / `busy` / `fetch_failed` and the `channel` if the page can't be read) |
 | `GET` | `/api/info` | Database path |
 
 Write requests must send the header `X-Job-Tracker: 1`.
 
 `PUT` uses optimistic concurrency so two open tabs can't overwrite each other. The body must include `baseUpdatedAt`: `null` to create, or the `updatedAt` the page last saw to update. If the stored version has changed since, the server answers `409` with the current record (or `null` if it was deleted) and saves nothing. The page then merges both sides' edits, or shows the conflicting fields. A request without `baseUpdatedAt` gets `428` (an old page that needs reloading). The server sets `updatedAt` itself. A new application must start as `wish` or `applied`, and an application's applied date is never cleared once set.
 
-When the server starts with an older database, it migrates the schema automatically (for example, adding the Review status or the `work_mode`, `job_type` and `contract_months` columns; existing applications become full-time). It also repairs applied dates that older versions cleared when a card moved past Review, and aligns the first "applied" history entry with the applied date.
+When the server starts with an older database, it migrates the schema automatically (for example, adding the Review or Job closed status, or the `work_mode`, `job_type` and `contract_months` columns; existing applications become full-time). It also repairs applied dates that older versions cleared when a card moved past Review, and aligns the first "applied" history entry with the applied date.
 
 ## Development
 

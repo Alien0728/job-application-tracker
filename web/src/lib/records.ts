@@ -1,7 +1,7 @@
 import { isDay, sortDays, today } from './dates';
 import {
   DEFAULT_MODE, DEFAULT_TYPE, FIELDS, FORM_KEYS, JOB_TYPES, MODES,
-  type Application, type FormKey, type FormValues, type JobType, type Status, type WorkMode,
+  type Application, type Field, type FormKey, type FormValues, type JobInfo, type JobInfoField, type JobType, type Status, type WorkMode,
 } from './types';
 
 export const MODE_NAME: Record<WorkMode, string> = Object.fromEntries(MODES.map(m => [m.k, m.n])) as Record<WorkMode, string>;
@@ -20,7 +20,9 @@ export const lastChange = (a: Application): string | null =>
   (a.history && a.history.length ? a.history[a.history.length - 1].at : null) || a.appliedAt || a.createdAt || null;
 export const reached = (a: Application, keys: readonly Status[]): boolean =>
   keys.includes(a.status) || (a.history || []).some(x => keys.includes(x.status));
-export const isOpen = (a: Application): boolean => a.status !== 'rejected' && a.status !== 'closed';
+// 已结束：未通过、招聘已关闭、已放弃（看板上归到同一列）
+export const ENDED: readonly Status[] = ['rejected', 'filled', 'closed'];
+export const isOpen = (a: Application): boolean => !ENDED.includes(a.status);
 // 「已投递 / Review」：等对方回音的状态（久无回音提醒、+1 查看按钮）
 export const HAS_APPLIED: readonly Status[] = ['applied', 'review'];
 // 已投递 / Review 多少天没动静就提醒；也用于「多久没备份」
@@ -50,9 +52,12 @@ const HYBRID_RE = /hybrid|混合/i;
 export const guessMode = (loc: string): WorkMode | null => (REMOTE_RE.test(loc) ? 'remote' : HYBRID_RE.test(loc) ? 'hybrid' : null);
 
 // ---------- 状态与投递日期 ----------
-// 「想投」还没投，「已放弃」可能没投就放弃了；其他状态都说明已经投出去，应该有投递日期。
-// 投递日期一旦有了，切到任何状态都不清空、不改写。
-export const NOT_SENT: readonly Status[] = ['wish', 'closed'];
+// 「想投」还没投，「已放弃」可能没投就放弃了，「招聘已关闭」可能没来得及投就关了；
+// 其他状态都说明已经投出去，应该有投递日期。投递日期一旦有了，切到任何状态都不清空、不改写。
+export const NOT_SENT: readonly Status[] = ['wish', 'filled', 'closed'];
+// 投出去了吗：有投递日期，或者状态说明已经投了
+export const wasSent = (a: Pick<Application, 'status' | 'appliedAt'>): boolean =>
+  a.status !== 'wish' && (!NOT_SENT.includes(a.status) || isDay(a.appliedAt));
 export const NEW_STAGES: readonly Status[] = ['wish', 'applied'];   // 新增投递只能从这两个状态开始
 const lastDay = (a: Pick<Application, 'history'>): string => {
   const h = a.history || [];
@@ -110,5 +115,12 @@ export const clashes = (mine: FormValues, base: Application, now: Application): 
 // 记录 → 表单里的文字（数字等都转成字符串）
 export const fieldsOf = (a: Partial<Application> | null): Record<(typeof FIELDS)[number], string> =>
   Object.fromEntries(FIELDS.map(f => [f, a && a[f] != null ? String(a[f]) : ''])) as Record<(typeof FIELDS)[number], string>;
+
+// 职位链接读出来的内容填进表单：只填空着的格子，不改用户已经填的
+export const JOB_INFO_FIELDS: readonly JobInfoField[] = ['company', 'role', 'location', 'salary', 'channel'];
+export function fillFromJob<V extends Record<Field, string>>(values: V, info: JobInfo['fields']): { values: V; filled: JobInfoField[] } {
+  const filled = JOB_INFO_FIELDS.filter(f => info[f] && !values[f].trim());
+  return { values: filled.length ? { ...values, ...Object.fromEntries(filled.map(f => [f, info[f]])) } : values, filled };
+}
 
 export const newId = (): string => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);

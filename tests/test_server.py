@@ -9,6 +9,8 @@ import warnings
 
 from helpers import call, record, running_server, server, temp_db
 
+import jobinfo
+
 # 第一版数据库的表结构（没有 Review 状态、没有 work_mode、没有 profile_views），用来测迁移
 V1_SCHEMA = """
 CREATE TABLE applications (
@@ -376,7 +378,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn("刷新", body["error"])
 
     def test_new_application_only_wish_or_applied(self):
-        for st in ("review", "assess", "interview", "offer", "rejected", "closed"):
+        for st in ("review", "assess", "interview", "offer", "rejected", "filled", "closed"):
             with self.subTest(status=st):
                 status, body = self.put("t-" + st, status=st)
                 self.assertEqual(status, 400)
@@ -428,7 +430,7 @@ class ApiTest(unittest.TestCase):
 
     def test_applied_date_is_never_cleared(self):
         _, v = self.put("t-1", appliedAt="2026-01-02")
-        for st in ("review", "assess", "interview", "offer", "rejected", "closed", "wish", "applied"):
+        for st in ("review", "assess", "interview", "offer", "rejected", "filled", "closed", "wish", "applied"):
             with self.subTest(status=st):
                 # 旧版页面切状态时会发空的投递日期
                 status, v = self.put("t-1", status=st, appliedAt="", baseUpdatedAt=v["updatedAt"])
@@ -468,3 +470,172 @@ class ApiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JobClosedStatusTest(unittest.TestCase):
+    def test_database_without_job_closed_status_is_migrated(self):
+        """上一版的库 status CHECK 里没有 filled：启动时重建表，数据不丢，之后能存「招聘已关闭」。"""
+        with temp_db(seed=False) as path:
+            old_table = server.APPLICATIONS_TABLE.replace("'filled', ", "")
+            self.assertNotIn("filled", old_table)
+            conn = sqlite3.connect(path)
+            conn.executescript(old_table)
+            conn.execute(
+                "INSERT INTO applications (id, company, role, applied_at, status, created_at, updated_at) "
+                "VALUES ('x', 'Old Co', 'Dev', '2026-02-01', 'applied', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')"
+            )
+            conn.commit()
+            conn.close()
+            server.init_db()
+            with server.db() as c:
+                c.execute("UPDATE applications SET status = 'filled' WHERE id = 'x'")
+                row = c.execute("SELECT company, status, applied_at FROM applications WHERE id = 'x'").fetchone()
+                self.assertEqual(tuple(row), ("Old Co", "filled", "2026-02-01"))
+                self.assertEqual(c.execute("SELECT 状态 FROM v_applications WHERE id = 'x'").fetchone()[0], "招聘已关闭")
+
+    def test_repair_does_not_invent_applied_date_for_closed_job(self):
+        with temp_db() as path:
+            conn = sqlite3.connect(path)
+            conn.execute(
+                "INSERT INTO applications (id, company, role, status, created_at, updated_at) "
+                "VALUES ('f', 'Gone Co', 'Dev', 'filled', '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')"
+            )
+            conn.commit()
+            conn.close()
+            with server.db() as c:
+                server.repair_applied_dates(c)
+                self.assertEqual(c.execute("SELECT applied_at FROM applications WHERE id = 'f'").fetchone()[0], "")
+
+
+JSONLD_PAGE = """<html><head><title>Careers</title>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
+  {"@type": "Organization", "name": "Not this"},
+  {"@type": ["JobPosting"], "title": "Senior Frontend Engineer &amp; Lead",
+   "hiringOrganization": {"@type": "Organization", "name": "Acme Pte. Ltd."},
+   "jobLocation": [{"@type": "Place", "address": {"addressLocality": "Singapore", "addressRegion": "Singapore", "addressCountry": "SG"}}],
+   "employmentType": ["CONTRACTOR"],
+   "baseSalary": {"@type": "MonetaryAmount", "currency": "SGD",
+                  "value": {"@type": "QuantitativeValue", "minValue": 6000, "maxValue": "8,500", "unitText": "MONTH"}}}
+]}</script></head><body></body></html>"""
+
+LINKEDIN_PAGE = """<html><head>
+<meta property="og:title" content="Web Developer at StarHub — Singapore, Singapore | LinkedIn Jobs"></head><body>
+<h1 class="top-card-layout__title font-sans">Web Developer</h1>
+<a class="topcard__org-name-link topcard__flavor--black-link" href="#">
+  StarHub
+</a>
+<span class="topcard__flavor topcard__flavor--bullet">
+  Singapore, Singapore
+</span>
+<ul><li><h3 class="description__job-criteria-subheader">Employment type</h3>
+<span class="description__job-criteria-text">Contract</span></li></ul>
+<span class="main-job-card__salary-info">SGD 3,000.00 - SGD 4,500.00</span>
+</body></html>"""
+
+
+class JobInfoTest(unittest.TestCase):
+    def test_reads_schema_org_job_posting(self):
+        fields, source = jobinfo.parse("https://careers.acme.com/jobs/1", JSONLD_PAGE)
+        self.assertEqual(source, "jsonld")
+        self.assertEqual(fields, {
+            "company": "Acme Pte. Ltd.", "role": "Senior Frontend Engineer & Lead", "location": "Singapore",
+            "jobType": "contract", "salary": "SGD 6,000–8,500 / 月",
+        })
+        self.assertEqual(jobinfo.parse("https://x.com", JSONLD_PAGE, "en")[0]["salary"], "SGD 6,000–8,500 / month")
+
+    def test_remote_posting(self):
+        page = JSONLD_PAGE.replace('"employmentType"', '"jobLocationType": "TELECOMMUTE", "employmentType"')
+        self.assertEqual(jobinfo.parse("https://x.com", page)[0]["workMode"], "remote")
+
+    def test_reads_linkedin_top_card_not_similar_jobs(self):
+        fields, source = jobinfo.parse("https://www.linkedin.com/jobs/view/1/", LINKEDIN_PAGE)
+        self.assertEqual(source, "linkedin")
+        self.assertEqual(fields, {"company": "StarHub", "role": "Web Developer", "location": "Singapore", "jobType": "contract"})
+
+    def test_falls_back_to_page_title(self):
+        page = '<title>Data Analyst at Foo Bank - Kuala Lumpur | Some Board</title>'
+        self.assertEqual(jobinfo.parse("https://board.example/1", page),
+                         ({"role": "Data Analyst", "company": "Foo Bank", "location": "Kuala Lumpur"}, "meta"))
+        self.assertEqual(jobinfo.parse("https://x.example", "<p>nothing</p>"), ({}, "none"))
+
+    def test_channel_from_url(self):
+        self.assertEqual(jobinfo.channel_of("https://my.jobstreet.com/job/96234044?ref=applied"), "JobStreet")
+        self.assertEqual(jobinfo.channel_of("https://sg.linkedin.com/jobs/view/1"), "LinkedIn")
+        self.assertEqual(jobinfo.channel_of("https://www.mycareersfuture.gov.sg/job/x"), "MyCareersFuture")
+        self.assertEqual(jobinfo.channel_of("https://careers.acme.com/"), "")
+
+    def test_job_info_adds_channel_and_keeps_it_when_blocked(self):
+        info = jobinfo.job_info("www.linkedin.com/jobs/view/1/", fetcher=lambda u: (u, LINKEDIN_PAGE))
+        self.assertEqual((info["url"], info["channel"]), ("https://www.linkedin.com/jobs/view/1/", "LinkedIn"))
+        self.assertEqual(info["fields"]["channel"], "LinkedIn")
+
+        def blocked(url):
+            raise jobinfo.JobInfoError("blocked")
+        with self.assertRaises(jobinfo.JobInfoError) as e:
+            jobinfo.job_info("https://my.jobstreet.com/job/1", fetcher=blocked)
+        self.assertEqual((e.exception.code, e.exception.channel), ("blocked", "JobStreet"))
+
+    def test_http_errors_map_to_messages(self):
+        import urllib.error
+        import urllib.request
+        real = urllib.request.OpenerDirector.open
+        for status, code in ((403, "blocked"), (503, "blocked"), (429, "busy"), (999, "busy"), (404, "fetch_failed")):
+            def fake(self_, req, *a, status=status, **k):
+                raise urllib.error.HTTPError(req.full_url, status, "x", {}, None)
+            urllib.request.OpenerDirector.open = fake
+            try:
+                with self.subTest(status=status), self.assertRaises(jobinfo.JobInfoError) as e:
+                    jobinfo.fetch("https://93.184.215.14/job")   # 写死公网 IP，不查 DNS
+                self.assertEqual(e.exception.code, code)
+            finally:
+                urllib.request.OpenerDirector.open = real
+
+    def test_only_public_web_addresses(self):
+        """不能借这个接口访问本机或局域网的服务，也不能读本地文件。"""
+        def no_request(url):
+            raise AssertionError("不应该发请求")
+        for url in ("", "   ", "file:///etc/passwd", "ftp://example.com/x", "javascript:alert(1)", "localhost:22",
+                    "http://localhost/", "https://" + "a" * 3000 + ".com"):
+            with self.subTest(url=url):
+                with self.assertRaises(jobinfo.JobInfoError) as e:
+                    jobinfo.job_info(url, fetcher=no_request)
+                self.assertEqual(e.exception.code, "bad_url")
+        # 地址是本机 / 局域网的，在发请求之前就拒绝（IP 直接写在网址里，不用查 DNS）
+        for url in ("http://127.0.0.1:8765/api/info", "http://[::1]/", "http://10.0.0.5/", "http://192.168.1.1/",
+                    "http://169.254.169.254/latest/meta-data/", "http://0.0.0.0/"):
+            with self.subTest(url=url):
+                with self.assertRaises(jobinfo.JobInfoError) as e:
+                    jobinfo.fetch(jobinfo.normalize_url(url))
+                self.assertEqual(e.exception.code, "bad_url")
+
+
+class JobInfoApiTest(unittest.TestCase):
+    def setUp(self):
+        self._db = temp_db()
+        self._db.__enter__()
+        self._srv = running_server()
+        self.port = self._srv.__enter__()
+        self._fetch = jobinfo.fetch
+
+    def tearDown(self):
+        jobinfo.fetch = self._fetch
+        self._srv.__exit__(None, None, None)
+        self._db.__exit__(None, None, None)
+
+    def test_endpoint(self):
+        jobinfo.fetch = lambda u: (u, JSONLD_PAGE)
+        status, body = call(self.port, "POST", "/api/job-info", {"url": "https://careers.acme.com/1"},
+                            headers={"X-Job-Tracker-Lang": "en"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["source"], "jsonld")
+        self.assertEqual(body["fields"]["company"], "Acme Pte. Ltd.")
+        self.assertEqual(body["fields"]["salary"], "SGD 6,000–8,500 / month")
+
+    def test_errors(self):
+        status, body = call(self.port, "POST", "/api/job-info", {"url": "file:///etc/passwd"})
+        self.assertEqual((status, body["code"]), (400, "bad_url"))
+        status, body = call(self.port, "POST", "/api/job-info", {"url": "http://127.0.0.1/"}, headers={"X-Job-Tracker-Lang": "en"})
+        self.assertEqual((status, body["code"]), (400, "bad_url"))
+        self.assertIn("http", body["error"])
+        # 和别的写接口一样，要本机 Host 和校验头
+        self.assertEqual(call(self.port, "POST", "/api/job-info", {"url": "https://x.com"}, headers={"X-Job-Tracker": None})[0], 403)
