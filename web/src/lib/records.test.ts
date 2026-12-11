@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyEdits, clashes, guessMode, mergeViews, monthsOf, regionOf, statusPatch } from './records';
+import { applyEdits, clashes, fieldsOf, fillFromJob, guessMode, isOpen, mergeViews, monthsOf, regionOf, statusPatch, wasSent } from './records';
 import { sortRows, nextSort } from './sort';
 import type { Application, FormValues } from './types';
 
@@ -31,8 +31,42 @@ describe('statusPatch', () => {
     expect(p.appliedAt).toBeUndefined();
     expect(p.history.at(-1)).toEqual({ status: 'applied', at: '2026-03-05' });
   });
-  it('does not fill a date for wish or closed', () => {
+  it('does not fill a date for wish, closed or a job that closed', () => {
     expect(statusPatch(app(), 'closed').appliedAt).toBeUndefined();
+    expect(statusPatch(app(), 'filled').appliedAt).toBeUndefined();
+  });
+  it('keeps the applied date when the job closes after applying', () => {
+    const a = app({ status: 'applied', appliedAt: '2026-03-02' });
+    const out = applyEdits(a, form(a, { status: 'filled' }), a);
+    expect(out.appliedAt).toBe('2026-03-02');
+    expect(out.history.at(-1)).toEqual({ status: 'filled', at: TODAY });
+  });
+});
+
+describe('job closed', () => {
+  it('is an ended status', () => {
+    expect(isOpen(app({ status: 'filled' }))).toBe(false);
+    expect(isOpen(app({ status: 'review' }))).toBe(true);
+  });
+  it('counts as sent only if it was applied for', () => {
+    expect(wasSent(app({ status: 'filled', appliedAt: '2026-03-02' }))).toBe(true);
+    expect(wasSent(app({ status: 'filled' }))).toBe(false);
+    expect(wasSent(app({ status: 'closed' }))).toBe(false);
+    expect(wasSent(app({ status: 'interview', appliedAt: '' }))).toBe(true);
+    expect(wasSent(app({ status: 'wish', appliedAt: '2026-03-02' }))).toBe(false);
+  });
+});
+
+describe('fillFromJob', () => {
+  it('fills only empty fields and reports which', () => {
+    const values = { ...fieldsOf(null), role: 'My own title', location: '  ' };
+    const { values: out, filled } = fillFromJob(values, { company: 'StarHub', role: 'Web Developer', location: 'Singapore', channel: 'LinkedIn' });
+    expect(filled).toEqual(['company', 'location', 'channel']);
+    expect(out).toMatchObject({ company: 'StarHub', role: 'My own title', location: 'Singapore', channel: 'LinkedIn', salary: '' });
+  });
+  it('returns the same object when nothing changes', () => {
+    const values = { ...fieldsOf(null), company: 'Acme' };
+    expect(fillFromJob(values, { company: 'Other' }).values).toBe(values);
   });
 });
 

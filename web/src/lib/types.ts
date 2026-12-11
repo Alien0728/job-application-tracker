@@ -1,4 +1,4 @@
-export const STAGE_KEYS = ['wish', 'applied', 'review', 'assess', 'interview', 'offer', 'rejected', 'closed'] as const;
+export const STAGE_KEYS = ['wish', 'applied', 'review', 'assess', 'interview', 'offer', 'rejected', 'filled', 'closed'] as const;
 export type Status = (typeof STAGE_KEYS)[number];
 
 export const MODES = [
@@ -16,6 +16,15 @@ export const JOB_TYPES = [
 export type JobType = (typeof JOB_TYPES)[number]['k'];
 export const DEFAULT_TYPE: JobType = 'fulltime';
 export const MAX_MONTHS = 120;
+
+// 从职位链接读出来、可以自动填进表单的内容（/api/job-info）
+export type JobInfoField = 'company' | 'role' | 'location' | 'salary' | 'channel';
+export interface JobInfo {
+  url: string;
+  channel: string;
+  fields: Partial<Record<JobInfoField, string>> & { workMode?: WorkMode; jobType?: JobType };
+  source: 'jsonld' | 'linkedin' | 'meta' | 'none';
+}
 
 export interface HistoryEntry {
   status: Status;

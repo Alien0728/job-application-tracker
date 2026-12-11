@@ -1,7 +1,7 @@
 import { createContext, use, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, UserError, type ImportResult } from '../lib/api';
 import { translate, type Lang, type T } from '../lib/i18n';
-import type { Application } from '../lib/types';
+import type { Application, JobInfo } from '../lib/types';
 import { useLang } from './lang';
 
 // 看板的数据和对数据的操作。只有这里知道数据怎么存、怎么和别的标签页同步；组件只用 state / actions。
@@ -22,6 +22,8 @@ export interface BoardActions {
   /** 卡片上的快捷操作（拖动、+1 查看）：根据最新的记录算出要改什么；数据旧了就拿最新记录重算，不会把别处的修改冲掉 */
   mutate: (id: string, fn: (cur: Application) => Partial<Application> | null) => Promise<Application | null>;
   importBackup: (list: unknown[]) => Promise<ImportResult>;
+  /** 读职位链接里的公司、职位等（服务器去请求那个页面），不改数据 */
+  jobInfo: (url: string) => Promise<JobInfo>;
 }
 interface BoardContextValue {
   state: BoardState;
@@ -117,6 +119,7 @@ export function BoardProvider({ children }: { children: ReactNode }) {
         announce();
         return res;
       },
+      jobInfo: url => call<JobInfo>('POST', '/api/job-info', { url }),
     };
 
     // 页面打开时：读数据库位置和全部记录；连不上就只读，并在页面顶部提示。

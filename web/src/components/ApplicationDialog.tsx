@@ -5,12 +5,12 @@ import { isDay, sortDays, today } from '../lib/dates';
 import { stageName } from '../lib/display';
 import { RESUME_OPTIONS, resumeLabel, type T } from '../lib/i18n';
 import {
-  applyEdits, clashes, differs, edited, fieldsOf, guessMode, mergeViews, MODE_NAME, modeOf, newId,
+  applyEdits, clashes, differs, edited, fieldsOf, fillFromJob, guessMode, mergeViews, MODE_NAME, modeOf, newId,
   NEW_STAGES, NOT_SENT, statusPatch, TYPE_NAME, typeOf, viewsOf,
 } from '../lib/records';
 import {
   FIELDS, JOB_TYPES, MAX_MONTHS, MODES, STAGE_KEYS,
-  type Application, type Field, type FormKey, type FormValues, type JobType, type Status, type WorkMode,
+  type Application, type Field, type FormKey, type FormValues, type JobInfo, type JobType, type Status, type WorkMode,
 } from '../lib/types';
 import { explain, useBoard } from '../state/board';
 import { useLang } from '../state/lang';
@@ -30,8 +30,8 @@ export function ApplicationDialog({ session, onClose }: { session: DialogSession
     if (!session) { if (d.open) d.close(); return; }
     if (!d.open) d.showModal();
     // showModal 之后立刻同步聚焦，不用定时器：定时器晚到时会把正在打字的光标抢回「公司」。
-    // 编辑时聚焦标题，不要让焦点落在右上角的 ×（一按回车就关了）
-    d.querySelector<HTMLElement>(session.app ? '#dlgTitle' : '#f-company')?.focus();
+    // 编辑时聚焦标题，不要让焦点落在右上角的 ×（一按回车就关了）；新增时先填职位链接（可以自动填写其余的）
+    d.querySelector<HTMLElement>(session.app ? '#dlgTitle' : '#f-url')?.focus();
   }, [session]);
   return (
     <dialog id="dlg" ref={ref} aria-labelledby="dlgTitle" {...{ closedby: 'none' }} onCancel={e => e.preventDefault()}>
@@ -65,6 +65,9 @@ function shown(t: T, k: FormKey, v: unknown): string {
 }
 const short = (t: T, s: string) => { const x = s || t('err.emptyValue'); return x.length > 24 ? x.slice(0, 24) + '…' : x; };
 const MONTHS_RE = /^\d+$/;
+// 粘贴进来的像不像一个网址（粘贴时自动读取用）
+const LINK_RE = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i;
+type Note = { kind: 'ok' | 'warn' | ''; msg: (t: T) => string } | null;
 
 function ApplicationForm({ app, onClose }: { app: Application | null; onClose: () => void }) {
   const { t, lang } = useLang();
@@ -87,9 +90,16 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
   const [cancelArmed, setCancelArmed] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState(false);   // 正在从职位链接读信息
+  const [urlNote, setUrlNote] = useState<Note>(null);
   const [snap] = useState(() => JSON.stringify(collect(init.values, init.status, init.workMode, init.jobType, init.views)));
   // 这些只影响下一次操作怎么处理，不影响显示，用 ref
   const modeTouched = useRef(!!app);              // 手动选过方式后，就不再根据地点自动猜
+  const typeTouched = useRef(!!app);              // 手动选过工作类型后，自动填写不再改它
+  const readSeq = useRef(0);                       // 连点几次「自动填写」时只用最后一次的结果
+  // 读链接要等服务器，回来时用最新的表单内容（期间可能又打了字）
+  const valuesRef = useRef(values);
+  useLayoutEffect(() => { valuesRef.current = values; }, [values]);
   const keptApplied = useRef(init.values.appliedAt);   // 新增时切到「想投」清空前的投递日期，切回「已投递」时还原
   const autoDate = useRef(false);                  // 编辑时切状态自动补的投递日期，切回「想投 / 已放弃」就撤回
   const autoView = useRef(false);                  // 选 Review 时自动补的那一次查看，切走就撤回
@@ -124,10 +134,49 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
     if (editing && status === 'applied') pickStatus('review', next); else setViews(next);
   }
   function pickType(k: JobType) {
+    typeTouched.current = true;
     const was = jobType;
     flushSync(() => setJobType(k));
     if (k === 'contract' && was !== k) monthsInput.current?.focus();
   }
+  // 职位链接 → 公司、职位、地点、薪资、渠道（只填空着的），没手动选过的话也带上工作方式和类型
+  function applyJobInfo(info: JobInfo['fields']) {
+    const { values: next, filled } = fillFromJob(valuesRef.current, info);
+    const names: string[] = filled.map(f => 'f.' + f);
+    if (filled.length) setValues(next);
+    const mode = info.workMode ?? guessMode(next.location);
+    if (!modeTouched.current && mode && mode !== workMode) { setWorkMode(mode); names.push('f.workMode'); }
+    if (!typeTouched.current && info.jobType && info.jobType !== jobType) { setJobType(info.jobType); names.push('f.jobType'); }
+    const found = Object.keys(info).some(k => k !== 'channel');
+    setUrlNote(names.length
+      ? { kind: 'ok', msg: tt => tt('url.filled', { list: names.map(n => tt(n)).join(tt('sep')) }) }
+      : { kind: 'warn', msg: tt => tt(found ? 'url.nothingNew' : 'url.nothing') });
+  }
+  async function readLink(raw: string) {
+    const link = raw.trim();
+    if (!link || !canWrite) return;
+    const seq = ++readSeq.current;
+    setReading(true);
+    setUrlNote(null);
+    try {
+      const info = await actions.jobInfo(link);
+      if (seq === readSeq.current) applyJobInfo(info.fields);
+    } catch (e) {
+      if (seq !== readSeq.current) return;
+      const why = explain(t, e);
+      // 网站不让读（比如 JobStreet）：至少按网址填上渠道
+      const ch = e instanceof ApiError ? String((e.data as { channel?: string } | null)?.channel ?? '') : '';
+      if (ch && !valuesRef.current.channel.trim()) {
+        set('channel', ch);
+        setUrlNote({ kind: 'warn', msg: tt => tt('url.channelOnly', { e: why, c: ch }) });
+      } else {
+        setUrlNote({ kind: 'warn', msg: () => why });
+      }
+    } finally {
+      if (seq === readSeq.current) setReading(false);
+    }
+  }
+
   // 关闭（×、取消、Esc）：有没保存的修改时先提醒，再点一次才真的关
   function requestClose() {
     const dirty = canWrite && JSON.stringify(formValues()) !== snap;
@@ -284,6 +333,25 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
         <div className="fs">
           <div className="fs-title">{t('fs.job')}</div>
           <div className="grid2">
+            <div className="field full">
+              <label htmlFor="f-url">{t('f.url')}</label>
+              <div className="url-row">
+                <input id="f-url" type="url" autoComplete="off" placeholder="https://" disabled={disabled} value={values.url}
+                  aria-describedby="urlNote"
+                  onChange={e => { set('url', e.target.value); setUrlNote(null); }}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); readLink(e.currentTarget.value); } }}
+                  onPaste={e => {
+                    // 新增时把链接粘贴进空的链接框、公司和职位也还空着：直接读，不用再点按钮
+                    const v = e.clipboardData.getData('text').trim();
+                    const cur = valuesRef.current;
+                    if (!editing && !e.currentTarget.value && !cur.company.trim() && !cur.role.trim() && LINK_RE.test(v)) readLink(v);
+                  }} />
+                <button type="button" className="btn" id="urlFill" hidden={disabled} disabled={reading || !values.url.trim()}
+                  onClick={() => readLink(values.url)}>{t(reading ? 'url.filling' : 'url.fill')}</button>
+                <a className="btn" id="urlOpen" target="_blank" rel="noopener noreferrer" hidden={!url} href={url || undefined} title={url || undefined}>{t('url.open')}</a>
+              </div>
+              <span id="urlNote" className={'url-note ' + (urlNote?.kind ?? '')} role="status">{urlNote ? urlNote.msg(t) : t('url.hint')}</span>
+            </div>
             <div className="field"><label htmlFor="f-company"><span>{t('f.company')}</span> <span className="req">*</span></label>{text('company')}</div>
             <div className="field"><label htmlFor="f-role"><span>{t('f.role')}</span> <span className="req">*</span></label>{text('role')}</div>
             <div className="field">
@@ -324,13 +392,6 @@ function ApplicationForm({ app, onClose }: { app: Application | null; onClose: (
               <label htmlFor="f-appliedAt">{t('f.appliedAt')}</label>
               {text('appliedAt', { type: 'date', onChange: () => { autoDate.current = false; } })}
               <span className="hint">{t('hint.appliedAt')}</span>
-            </div>
-            <div className="field full">
-              <label htmlFor="f-url">{t('f.url')}</label>
-              <div className="url-row">
-                {text('url', { type: 'url', placeholder: 'https://' })}
-                <a className="btn" id="urlOpen" target="_blank" rel="noopener noreferrer" hidden={!url} href={url || undefined} title={url || undefined}>{t('url.open')}</a>
-              </div>
             </div>
           </div>
         </div>
